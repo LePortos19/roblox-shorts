@@ -1,0 +1,379 @@
+{
+  "episode_metadata": {
+    "episode": 7,
+    "title": "LE RESSORT GÉANT",
+    "duration_sec": 30.0,
+    "player_count": 8,
+    "returning_champion": "#1",
+    "winner": "#1",
+    "format": "9:16 1080x1920",
+    "tts": {
+      "engine": "Kokoro-82M (voix neurale française native)",
+      "voice": "ff_siwis",
+      "lang": "fr-fr"
+    }
+  },
+  "ui_rules": {
+    "allowed_elements": [
+      "compteur EN VIE (90,240) + badge couronne #X dessous",
+      "bannière unique centrale haute (540,380) <= 4 mots",
+      "numéro #1..#8 au-dessus de chaque joueur (police épaisse, contour noir) pendant toute la vidéo"
+    ],
+    "removed": [
+      "bandeau 8 PROCHAINS ABONNÉS",
+      "étiquette TON PSEUDO ?",
+      "logo SAUVE QUI BRIQUE !",
+      "bulle MAÎTRE BRIQUE",
+      "CTA S'ABONNER / likes bas d'écran"
+    ],
+    "bottom_free_below_y": 1000
+  },
+  "timeline": [
+    {
+      "t_start": 0.0,
+      "t_end": 3.0,
+      "phase": "HOOK_WIDE",
+      "camera": "hook_wide_reveal",
+      "slow_mo": 1.0,
+      "voiceover_tts": "Choisis ton numéro un à huit !",
+      "voice_start": 0.0,
+      "voice_end": 1.3,
+      "voice_duration": 1.3,
+      "banner": {
+        "text": "CHOISIS TON NUMÉRO (1-8) !",
+        "kind": "hook",
+        "x": 540,
+        "y": 380,
+        "t_start": 0.0,
+        "t_end": 3.0
+      },
+      "hud": {
+        "alive": "EN VIE : 8/8",
+        "champion_badge": "👑 #1",
+        "x": 90,
+        "y": 240
+      },
+      "sfx": [
+        "whoosh_intro",
+        "countdown_beep"
+      ]
+    },
+    {
+      "t_start": 3.0,
+      "t_end": 5.0,
+      "phase": "HOOK_CHAMPION",
+      "camera": "champion_intro_close_up",
+      "slow_mo": 1.0,
+      "voiceover_tts": "Le numéro un remet son titre !",
+      "voice_start": 2.8,
+      "voice_end": 4.14,
+      "voice_duration": 1.34,
+      "banner": {
+        "text": "#1 REMET SON TITRE !",
+        "kind": "champ",
+        "x": 540,
+        "y": 380,
+        "t_start": 3.0,
+        "t_end": 4.6
+      },
+      "hud": {
+        "alive": "EN VIE : 8/8",
+        "champion_badge": "👑 #1",
+        "x": 90,
+        "y": 240
+      },
+      "sfx": [
+        "countdown_beep"
+      ]
+    },
+    {
+      "t_start": 5.0,
+      "t_end": 6.8,
+      "phase": "SPRING_WAKE",
+      "camera": "low_angle_giants",
+      "slow_mo": 1.0,
+      "voiceover_tts": "Le ressort se réveille !",
+      "voice_start": 4.8,
+      "voice_end": 5.87,
+      "voice_duration": 1.07,
+      "banner": {
+        "text": "LE RESSORT SE RÉVEILLE !",
+        "kind": "chaos",
+        "x": 540,
+        "y": 380,
+        "t_start": 5.0,
+        "t_end": 6.2
+      },
+      "hud": {
+        "alive": "EN VIE : 8/8",
+        "champion_badge": "👑 #1",
+        "x": 90,
+        "y": 240
+      },
+      "sfx": [
+        "camera_shake",
+        "whoosh"
+      ]
+    },
+    {
+      "t_start": 6.8,
+      "t_end": 10.0,
+      "phase": "ELIM",
+      "camera": "chase_flying_player",
+      "slow_mo": 1.0,
+      "voiceover_tts": "Le numéro cinq s'envole !",
+      "voice_start": 6.6,
+      "voice_end": 7.79,
+      "voice_duration": 1.19,
+      "banner": {
+        "text": "#5 CATAPULTÉ AU CIEL !",
+        "kind": "out",
+        "x": 540,
+        "y": 380,
+        "t_start": 6.8,
+        "t_end": 8.2
+      },
+      "hud": {
+        "alive": "EN VIE : 7/8",
+        "champion_badge": "👑 #1",
+        "x": 90,
+        "y": 240
+      },
+      "sfx": [
+        "bell",
+        "fall"
+      ]
+    },
+    {
+      "t_start": 10.0,
+      "t_end": 13.2,
+      "phase": "ELIM",
+      "camera": "victim_tight_zoom",
+      "slow_mo": 1.0,
+      "voiceover_tts": "Le numéro trois est aplati !",
+      "voice_start": 9.8,
+      "voice_end": 11.12,
+      "voice_duration": 1.32,
+      "banner": {
+        "text": "#3 ÉCRASÉ EN ACCORDÉON !",
+        "kind": "out",
+        "x": 540,
+        "y": 380,
+        "t_start": 10.0,
+        "t_end": 11.4
+      },
+      "hud": {
+        "alive": "EN VIE : 6/8",
+        "champion_badge": "👑 #1",
+        "x": 90,
+        "y": 240
+      },
+      "sfx": [
+        "bell",
+        "pop"
+      ]
+    },
+    {
+      "t_start": 13.2,
+      "t_end": 16.4,
+      "phase": "ELIM",
+      "camera": "tight_zoom_on_survivors",
+      "slow_mo": 1.0,
+      "voiceover_tts": "Le numéro sept rebondit trop !",
+      "voice_start": 13.0,
+      "voice_end": 14.37,
+      "voice_duration": 1.37,
+      "banner": {
+        "text": "#7 REBONDIT TROP HAUT !",
+        "kind": "out",
+        "x": 540,
+        "y": 380,
+        "t_start": 13.2,
+        "t_end": 14.6
+      },
+      "hud": {
+        "alive": "EN VIE : 5/8",
+        "champion_badge": "👑 #1",
+        "x": 90,
+        "y": 240
+      },
+      "sfx": [
+        "bell",
+        "fall"
+      ]
+    },
+    {
+      "t_start": 16.4,
+      "t_end": 19.6,
+      "phase": "ELIM",
+      "camera": "close_up_reaction",
+      "slow_mo": 1.0,
+      "voiceover_tts": "Le numéro deux reste collé !",
+      "voice_start": 16.2,
+      "voice_end": 17.38,
+      "voice_duration": 1.18,
+      "banner": {
+        "text": "#2 RESTE COLLÉ !",
+        "kind": "out",
+        "x": 540,
+        "y": 380,
+        "t_start": 16.4,
+        "t_end": 17.8
+      },
+      "hud": {
+        "alive": "EN VIE : 4/8",
+        "champion_badge": "👑 #1",
+        "x": 90,
+        "y": 240
+      },
+      "sfx": [
+        "bell",
+        "pop"
+      ]
+    },
+    {
+      "t_start": 19.6,
+      "t_end": 22.8,
+      "phase": "ELIM",
+      "camera": "low_angle_follow",
+      "slow_mo": 1.0,
+      "voiceover_tts": "Le numéro six tourne, tourne !",
+      "voice_start": 19.4,
+      "voice_end": 20.71,
+      "voice_duration": 1.31,
+      "banner": {
+        "text": "#6 TOURNE EN TOUPIE !",
+        "kind": "out",
+        "x": 540,
+        "y": 380,
+        "t_start": 19.6,
+        "t_end": 21.0
+      },
+      "hud": {
+        "alive": "EN VIE : 3/8",
+        "champion_badge": "👑 #1",
+        "x": 90,
+        "y": 240
+      },
+      "sfx": [
+        "bell",
+        "whoosh_dodge"
+      ]
+    },
+    {
+      "t_start": 22.8,
+      "t_end": 24.8,
+      "phase": "ELIM",
+      "camera": "over_the_shoulder_sneak",
+      "slow_mo": 1.0,
+      "voiceover_tts": "Le numéro huit est avalé !",
+      "voice_start": 22.6,
+      "voice_end": 23.76,
+      "voice_duration": 1.16,
+      "banner": {
+        "text": "#8 AVALÉ… GLOUP !",
+        "kind": "out",
+        "x": 540,
+        "y": 380,
+        "t_start": 22.8,
+        "t_end": 24.1
+      },
+      "hud": {
+        "alive": "EN VIE : 2/8",
+        "champion_badge": "👑 #1",
+        "x": 90,
+        "y": 240
+      },
+      "sfx": [
+        "bell",
+        "fall"
+      ]
+    },
+    {
+      "t_start": 24.8,
+      "t_end": 27.0,
+      "phase": "DUEL_ORBIT",
+      "camera": "duel_orbit_slowmo",
+      "slow_mo": 0.5,
+      "voiceover_tts": "Plus que deux !",
+      "voice_start": 24.6,
+      "voice_end": 25.22,
+      "voice_duration": 0.62,
+      "banner": {
+        "text": "DUEL : #1 CONTRE #4 !",
+        "kind": "duel",
+        "x": 540,
+        "y": 380,
+        "t_start": 24.8,
+        "t_end": 26.6
+      },
+      "hud": {
+        "alive": "EN VIE : 2/8",
+        "champion_badge": "👑 #1",
+        "x": 90,
+        "y": 240
+      },
+      "sfx": [
+        "heartbeat_slowmo",
+        "countdown_beep"
+      ]
+    },
+    {
+      "t_start": 27.0,
+      "t_end": 28.6,
+      "phase": "ELIM",
+      "camera": "extremis_jump_slowmo",
+      "slow_mo": 0.5,
+      "voiceover_tts": "Le numéro quatre rate le rebond !",
+      "voice_start": 26.8,
+      "voice_end": 28.21,
+      "voice_duration": 1.41,
+      "banner": {
+        "text": "#4 REBOND RATÉ !",
+        "kind": "out",
+        "x": 540,
+        "y": 380,
+        "t_start": 27.0,
+        "t_end": 28.3
+      },
+      "hud": {
+        "alive": "EN VIE : 1/8",
+        "champion_badge": "👑 #1",
+        "x": 90,
+        "y": 240
+      },
+      "sfx": [
+        "bell",
+        "explosion_heavy"
+      ]
+    },
+    {
+      "t_start": 28.6,
+      "t_end": 30.0,
+      "phase": "WIN",
+      "camera": "close_up_reaction",
+      "slow_mo": 1.0,
+      "voiceover_tts": "Le numéro un gagne !",
+      "voice_start": 28.4,
+      "voice_end": 29.29,
+      "voice_duration": 0.89,
+      "banner": {
+        "text": "LE #1 GAGNE !",
+        "kind": "win",
+        "x": 540,
+        "y": 380,
+        "t_start": 28.6,
+        "t_end": 29.7
+      },
+      "hud": {
+        "alive": "EN VIE : 1/8",
+        "champion_badge": "👑 #1",
+        "x": 90,
+        "y": 240
+      },
+      "sfx": [
+        "fanfare"
+      ]
+    }
+  ]
+}

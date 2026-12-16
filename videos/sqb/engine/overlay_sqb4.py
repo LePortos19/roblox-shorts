@@ -3,7 +3,7 @@
 - Règle 3 : voix-off TTS de Maître Brique (voice.py) + SFX synchronisés (countdown_beep, whoosh, explosion_heavy, shield_block, heartbeat_slowmo, camera_shake...).
 - Règle 4 : zones sûres 1080x1920 (x 80-880, y 220-1460), UNE seule bannière à la fois (y 380-480), compteur verrouillé (90, 240).
 Usage: python3 overlay_sqb2.py FRAMES SORTIE.mp4 [--still f1 f2 ... [--guide]] ; écrit aussi SORTIE.timeline.json"""
-import sys, os, json, math
+import sys, os, json, math, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from PIL import Image, ImageDraw
@@ -15,8 +15,8 @@ FR, OUT = sys.argv[1], sys.argv[2]
 M = json.load(open(f"{FR}/meta.json", encoding="utf-8"))
 FPS = M["fps"]; NF = M["nf"]; HOOK = M["hook"]; END = M["end"]; TOTAL = M["total"]; CTA = M["cta"]
 SAFE_L, SAFE_R, SAFE_T, SAFE_B = 80, 880, 220, 1460
-CX = (SAFE_L + SAFE_R) // 2                      # 480 : centre de la zone sûre
-BAN_Y = 430                                      # bannière unique : y 380-480
+CX = 540                                         # centre horizontal de l'écran (x = 540)
+BAN_Y = 380                                      # bannière unique, centre haut : y = 380
 YEL, PINK, CYAN, RED, GREEN, INK = (255, 210, 40), (255, 43, 214), (0, 229, 255), (235, 30, 40), (120, 255, 200), C.INK
 ICON = Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "mascot_icon.png")).convert("RGBA")
 STYLE = {  # kind -> (couleur texte, contour)
@@ -25,13 +25,26 @@ STYLE = {  # kind -> (couleur texte, contour)
     "out": ((255, 255, 255), (200, 40, 10)), "win": (YEL, (200, 40, 10)), "cta": (CYAN, INK), "champ": ((255, 226, 100), (110, 50, 0))}
 voice = V.schedule(M.get("voice", []), TOTAL)
 
-# ---- bannières : une seule active à la fois (la suivante coupe la précédente) ----
+# ---- bannières : UNE seule à la fois, 4 mots max, fusion des éliminations rapprochées ----
+NP = M.get("n", 8); HOOK_T = 3.0
 def build_banners():
-    bs = sorted(M["banners"], key=lambda b: b["t"]); out = []
-    for k, b in enumerate(bs):
+    bs = sorted([b for b in M["banners"] if b["t"] >= HOOK_T], key=lambda b: b["t"])
+    bs = [{"t": 0.0, "dur": HOOK_T, "text": f"CHOISIS TON NUMÉRO (1-{NP}) !", "kind": "hook"}] + bs  # hook obligatoire t = 0.0 -> 3.0 s
+    merged = []
+    for b in bs:  # deux éliminations à < 1,2 s d'écart -> « DOUBLE ÉLIMINATION : #X & #Y ! »
+        p = merged[-1] if merged else None
+        if p and p["kind"] == "out" and b["kind"] == "out" and b["t"] - p["t"] < 1.2:
+            ids = re.findall(r"#\d+", p["text"]) + re.findall(r"#\d+", b["text"])
+            if len(ids) >= 2:
+                p["text"] = f"DOUBLE ÉLIMINATION : {ids[0]} & {ids[1]} !"; p["kind"] = "double"; p["dur"] = max(p["dur"], b["t"] + b["dur"] - p["t"]); continue
+        merged.append(dict(b))
+    out = []
+    for k, b in enumerate(merged):
         end = b["t"] + b["dur"]
-        if k + 1 < len(bs): end = min(end, bs[k + 1]["t"] - 0.04)
+        if k + 1 < len(merged): end = min(end, merged[k + 1]["t"] - 0.04)
         if end - b["t"] >= 0.35: out.append({**b, "end": end})
+        if len(re.sub(r"[!?…:&]", " ", b["text"]).split()) > 4 and b["kind"] not in ("hook", "double"):
+            print(f"[bannière] AVERTISSEMENT >4 mots: « {b['text']} »", file=sys.stderr)
     return out
 BANNERS = build_banners()
 
@@ -40,10 +53,10 @@ def banner(img, t):
         if b["t"] <= t < b["end"]:
             k = t - b["t"]; sc = C.ease_out_back(k / 0.22); al = 1 - C.clamp01((t - (b["end"] - 0.18)) / 0.18)
             f0, st = STYLE.get(b.get("kind"), STYLE["grab"])
-            size = 92
+            size = 84
             d = ImageDraw.Draw(img)
-            while size > 30 and d.textlength(b["text"], font=C.F(size)) > 760: size -= 4
-            C.text(img, b["text"], CX, BAN_Y, size, fill=f0, stroke=st, sw=max(8, size // 8), maxw=800, scale=sc * (1 + 0.03 * math.sin(t * 18) if b.get("kind") in ("grab", "double") else sc), alpha=al)
+            while size > 30 and d.textlength(b["text"], font=C.F(size)) > 860: size -= 4
+            C.text(img, b["text"], CX, BAN_Y, size, fill=f0, stroke=st, sw=max(8, size // 8), maxw=900, scale=sc * (1 + 0.03 * math.sin(t * 18) if b.get("kind") in ("grab", "double") else sc), alpha=al)
             if b.get("kind") == "champ" and sc > 0.1:  # couronne dorée dessinée à gauche de la bannière
                 d = ImageDraw.Draw(img); wd = d.textlength(b["text"], font=C.F(size)) * sc / 2; cx0 = CX - wd - 62; cy0 = BAN_Y - 70 * sc
                 s_ = 52 * sc; pts = [(cx0 - s_, cy0 + s_ * .9), (cx0 - s_, cy0 - s_ * .1), (cx0 - s_ * .5, cy0 + s_ * .4), (cx0, cy0 - s_ * .5), (cx0 + s_ * .5, cy0 + s_ * .4), (cx0 + s_, cy0 - s_ * .1), (cx0 + s_, cy0 + s_ * .9)]
@@ -51,99 +64,33 @@ def banner(img, t):
                 for gx in (-.5, 0, .5): d.ellipse([cx0 + gx * s_ * 1.4 - 6, cy0 + s_ * .5 - 6, cx0 + gx * s_ * 1.4 + 6, cy0 + s_ * .5 + 6], fill=(230, 20, 60))
             return
 
+def crown(d, cx, cy, s_):
+    pts = [(cx - s_, cy + s_ * .9), (cx - s_, cy - s_ * .1), (cx - s_ * .5, cy + s_ * .4), (cx, cy - s_ * .5), (cx + s_ * .5, cy + s_ * .4), (cx + s_, cy - s_ * .1), (cx + s_, cy + s_ * .9)]
+    d.polygon(pts, fill=(255, 205, 40), outline=(110, 50, 0))
+
 def counter_hud(img, t):
+    """Élément 1 : compteur « EN VIE : X/N » en (90, 240) + badge « 👑 #X » (champion en titre) juste dessous."""
     v = None
     for tt, val in M["counter"]:
         if tt <= t: v = val
     if v is None: return
     C.rrect(img, (90, 240, 400, 312), 36, (255, 255, 255))
-    ImageDraw.Draw(img).text((245, 276), f"{M.get('counterLabel', 'EN VIE')} : {v}", font=C.F(44), fill=INK, anchor="mm")
+    ImageDraw.Draw(img).text((245, 276), f"{M.get('counterLabel', 'EN VIE')} : {v}/{NP}", font=C.F(44), fill=INK, anchor="mm")
+    ch = M.get("champion", M.get("winner"))
+    if ch is not None:
+        C.rrect(img, (90, 318, 230, 354), 18, (20, 20, 40), outline=(255, 190, 40), width=3)
+        d = ImageDraw.Draw(img); crown(d, 118, 334, 11); d.text((140, 337), f"#{ch}", font=C.F(28), fill=(255, 226, 100), anchor="lm")
 
 def flame(d, cx, cy, s):
     pts = [(cx, cy - s), (cx + .55 * s, cy - .25 * s), (cx + .45 * s, cy + .55 * s), (cx, cy + .95 * s), (cx - .5 * s, cy + .55 * s), (cx - .5 * s, cy - .1 * s), (cx - .2 * s, cy + .05 * s), (cx - .15 * s, cy - .5 * s)]
     d.polygon(pts, fill=(255, 120, 20), outline=(150, 30, 0)); d.polygon([(cx, cy - .2 * s), (cx + .25 * s, cy + .4 * s), (cx, cy + .75 * s), (cx - .25 * s, cy + .4 * s)], fill=(255, 220, 60))
 
-def streak_hud(img, t):
-    cur = None
-    for tt, n, who in M.get("streak", []):
-        if tt <= t: cur = (tt, n, who)
-    if cur is None: return
-    tt, n, who = cur; k = 1 + 0.12 * math.sin(min(1, (t - tt) / 0.5) * math.pi) if tt > 0.1 else 1
-    txt = f"SÉRIE DE VICTOIRES : {n}  (LE #{who})" if n > 0 else f"SÉRIE BRISÉE !  (LE #{who})"; d = ImageDraw.Draw(img); f = C.F(30); w = d.textlength(txt, font=f) + 110
-    C.rrect(img, (90, 326, 90 + w * k, 326 + 56 * k), int(28 * k), (20, 20, 40), outline=(255, 190, 40), width=4)
-    d = ImageDraw.Draw(img); flame(d, 90 + 36, 326 + 30, 24 * k)
-    d.text((90 + 66, 326 + 29 * k), txt, font=f, fill=(255, 226, 100), anchor="lm")
-
-def cta_pill(img, t):
-    k0 = TOTAL - 6.0
-    if t < k0: return
-    sc = C.ease_out_back((t - k0) / 0.35)
-    if sc <= 0.02: return
-    w, h = 800 * sc, 118 * sc; cy = 1390
-    C.rrect(img, (CX - w / 2, cy - h / 2, CX + w / 2, cy + h / 2), int(34 * sc), (255, 255, 255))
-    C.text(img, "LES 8 PROCHAINS ABONNÉS AURONT", CX, cy - 24 * sc, 34, fill=INK, stroke=(255, 255, 255), sw=1, scale=sc, maxw=740)
-    C.text(img, "UN JOUEUR À LEUR NOM !", CX, cy + 24 * sc, 34, fill=(200, 30, 60), stroke=(255, 255, 255), sw=1, scale=sc, maxw=740)
-
-def sub_pill(img, t):
-    if t < HOOK - 0.4 or t >= TOTAL - 6.0: return
-    sc = C.ease_out_back((t - HOOK + 0.4) / 0.35)
-    if sc <= 0.02: return
-    w, h = 880 * sc, 64 * sc; cy = 1400
-    C.rrect(img, (CX - w / 2, cy - h / 2, CX + w / 2, cy + h / 2), int(32 * sc), (255, 255, 255), alpha=0.92)
-    d = ImageDraw.Draw(img); C.rrect(img, (CX - w / 2 + 10 * sc, cy - h / 2 + 9 * sc, CX - w / 2 + 92 * sc, cy + h / 2 - 9 * sc), int(14 * sc), RED)
-    d = ImageDraw.Draw(img); d.polygon([(CX - w / 2 + 42 * sc, cy - 12 * sc), (CX - w / 2 + 42 * sc, cy + 12 * sc), (CX - w / 2 + 64 * sc, cy)], fill=(255, 255, 255))
-    C.text(img, "8 PROCHAINS ABONNÉS = 8 JOUEURS À LEUR NOM", CX + 44 * sc, cy + 2, 26, fill=INK, stroke=(255, 255, 255), sw=1, scale=sc, maxw=740)
-
-def heart(d, cx, cy, s, col):
-    r = s * 0.3
-    d.ellipse([cx - 2 * r, cy - 1.6 * r, cx, cy + 0.4 * r], fill=col); d.ellipse([cx, cy - 1.6 * r, cx + 2 * r, cy + 0.4 * r], fill=col)
-    d.polygon([(cx - 1.95 * r, cy - 0.3 * r), (cx + 1.95 * r, cy - 0.3 * r), (cx, cy + 1.9 * r)], fill=col)
-
-def likes_pill(img, t, k0, cy=1400):
-    sc = C.ease_out_back((t - k0) / 0.35)
-    if sc <= 0.02: return
-    w, h = 760 * sc, 84 * sc
-    C.rrect(img, (CX - w / 2, cy - h / 2, CX + w / 2, cy + h / 2), int(42 * sc), (255, 255, 255))
-    d = ImageDraw.Draw(img); heart(d, CX - w / 2 + 54 * sc, cy, 58 * sc * (1 + 0.12 * abs(math.sin(t * 6))), RED)
-    C.text(img, "1000 LIKES = VERSION 50 JOUEURS", CX + 30, cy, 34, fill=INK, stroke=(255, 255, 255), sw=1, scale=sc, maxw=640)
-
-def bubble(img, t, ln):
-    k = t - ln["t"]; dur = ln["dur"] + 0.25
-    if not (-0.0 <= k < dur): return
-    sc = C.ease_out_back(k / 0.22); al = 1 - C.clamp01((k - dur + 0.2) / 0.2); cy = 590
-    ic = ImageDraw  # noqa
-    icon = ICON.resize((max(2, int(130 * sc)),) * 2, Image.LANCZOS)
-    if al < 1: icon.putalpha(icon.split()[3].point(lambda v: int(v * al)))
-    img.paste(icon, (int(SAFE_L + 75 - icon.width / 2), int(cy - icon.height / 2 + 4 * math.sin(t * 12))), icon)
-    x0, x1 = SAFE_L + 165, SAFE_R
-    if sc > 0.05:
-        C.rrect(img, (x0, cy - 58 * sc, x0 + (x1 - x0) * sc, cy + 58 * sc), int(30 * sc), (255, 255, 255), alpha=al)
-        d = ImageDraw.Draw(img); d.polygon([(x0 + 4, cy - 12 * sc), (x0 - 24 * sc, cy + 6 * sc), (x0 + 4, cy + 20 * sc)], fill=(255, 255, 255))
-        C.text(img, ln["text"].upper(), (x0 + x0 + (x1 - x0) * sc) / 2, cy + 6, 38, fill=INK, stroke=(255, 255, 255), sw=1, scale=sc, maxw=(x1 - x0) - 40, alpha=al)
-        C.text(img, "MAÎTRE BRIQUE", x0 + 120 * sc, cy - 74 * sc, 26, fill=(80, 255, 140), stroke=INK, sw=5, scale=sc, alpha=al)
-
 def render(fi):
+    """Seuls 3 éléments d'interface : compteur+badge champion (haut gauche), bannière unique (y=380), numéros des joueurs (dans la 3D)."""
     t = fi / FPS
     img = Image.open(f"{FR}/{fi:05d}.jpg").convert("RGB")
-    in_cta = t >= TOTAL - CTA
     banner(img, t)
     counter_hud(img, t)
-    streak_hud(img, t)
-    cta_pill(img, t)
-    sub_pill(img, t)
-    if t >= HOOK and not in_cta:
-        C.text(img, "SAUVE QUI BRIQUE !", 660, 262, 30, fill=YEL, stroke=INK, sw=6, alpha=0.9)
-    if not in_cta:
-        for ln in voice:
-            if not ln["nobubble"]: bubble(img, t, ln)
-    if in_cta:  # appel feuilleton : uniquement dans les 3 dernières secondes, après la victoire
-        k = t - (TOTAL - CTA)
-        s = C.ease_out_back((k - 0.15) / 0.3) * (1 + 0.04 * math.sin(t * 14))
-        if s > 0.02:
-            C.rrect(img, (CX - 270 * s, 1170 - 58 * s, CX + 270 * s, 1170 + 58 * s), int(38 * s), RED, outline=(255, 255, 255), width=6)
-            C.text(img, "S'ABONNER", CX, 1170, 60, fill=(255, 255, 255), stroke=(120, 0, 0), sw=4, scale=s, maxw=480)
-        C.text(img, "Commente le prochain mini-jeu !", CX, 1290, 46, fill=YEL, stroke=INK, sw=8, maxw=780, scale=C.ease_out_back((k - 0.5) / 0.3))
-        likes_pill(img, t, TOTAL - CTA + 0.9)
     for f in M.get("flashes", []): img = C.flash(img, t, f, 0.1, 0.25)
     return img
 
@@ -203,7 +150,7 @@ def build_timeline(path):
         sf = sorted({x["k"] for x in M["sfx"] if a <= x["t"] < b and x["k"] != "blip"})
         cam = CAM_NAME.get(s["cam"], s["cam"]) + ("_push_in" if s["cam"] == "wide" and s.get("push") else "")
         tl.append({"t_start": round(a, 2), "t_end": round(b, 2), "phase": s["phase"], "camera": cam, "slow_mo": round(s.get("slow", 1.0), 2),
-                   "voiceover": vo, "banner_text": bn["text"] if bn else "", "banner_pos": {"x": CX, "y": BAN_Y}, "sfx": sf})
+                   "voiceover": vo, "banner_text": bn["text"] if bn else "", "banner_pos": {"x": 540, "y": 380}, "sfx": sf})
     doc = {"episode_metadata": {"title": M["title"], "duration_sec": round(TOTAL, 1), "player_count": M["n"], "returning_champion": f"#{M.get('champion', M['winner'])}", "winner": f"#{M['winner']}"},
            "timeline": tl}
     json.dump(doc, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)

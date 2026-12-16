@@ -2,7 +2,7 @@
 import * as K from './kit15.js';
 import {THREE, setup13, studio, champion, buildShots, avatar, rgb, lerp, smooth, SHIRTS, PANTS, SKINS, dark, Bursts, timeMap2, stage, director, evalTrack, poseOf, applyPose, stdLights, SC, TORSO, loadGLB} from './kit15.js';
 export * from './kit15.js';
-export const FPS = 30, HOOK = 2.6, TAIL = 0.6;
+export const FPS = 30, HOOK = 3.0, TAIL = 0.6;
 
 // badge de numéro : fond opaque, contour noir très épais, gros chiffres
 export function label(text, bg = '#ffffff', fg = '#141428', scale = 0.9, sub = '') {
@@ -23,7 +23,7 @@ export async function world({floorY, accent = 0x00e5ff, accent2 = 0xffc400, key 
   const L = stdLights(R.scene, {key, rimA: accent, rimB: accent2}); L.key.intensity = 120;
   const std = studio(R.scene, {floorY, accent, accent2, seed});
   const avs = SHIRTS.slice(0, N).map((c, i) => { const a = avatar(c, PANTS[i % 4], SKINS[i % 4]); a.group.scale.setScalar(SC); a.group.rotation.order = 'YXZ'; R.scene.add(a.group);
-    a.tag = label(String(i + 1), '#' + rgb(c).getHexString(), dark(c) ? '#ffffff' : '#ffffff', 0.5, 'TON PSEUDO ?'); R.scene.add(a.tag); return a; });
+    a.tag = label('#' + (i + 1), '#' + rgb(c).getHexString(), dark(c) ? '#ffffff' : '#ffffff', 0.5); R.scene.add(a.tag); return a; });
   const CH = await champion(R.scene, avs[champ], SC);
   let ST = null;
   if (mascot) { const before = new Set(); R.scene.traverse(o => { if (o.isPointLight) before.add(o); });
