@@ -1,0 +1,142 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#000">
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+// « Cache-cache de Props » : les joueurs se transforment en objets parmi des leurres, le marteau géant de Maître Brique les cherche.
+import {THREE, world, Episode, num, shakeAt, groupCam, finalizeMeta, FPS, HOOK, TAIL, buildShots, stagePodium, loadGLB, lerp, smooth, Bursts, timeMap2, director, evalTrack, poseOf, applyPose, fitTags, SC, TORSO} from './core16.js';
+import {build, N, PIT, R_ARENA, T_HIDE0, propPos} from './hide_sim.js';
+const QS = new URLSearchParams(location.search), CHAMP = +(QS.get('champ') ?? 7), W = +(QS.get('w') ?? 3), SEED = +(QS.get('data') || 5), STREAK = +(QS.get('streak') ?? 2);
+const S = build(SEED, W, CHAMP), RL = S.roles, {spots, props, EV} = S, SP = S.S; const id1 = i => `#${i + 1}`; const V3 = (x, y, z) => new THREE.Vector3(x, y, z); const ENDS = S.END0;
+const ev = k => EV.find(e => e.k === k), evOut = i => EV.find(e => e.ids && e.ids.includes(i));
+const SN = evOut(RL.A), MG = ev('magnet'), GF = ev('golf'), LF = evOut(RL.F), CR = evOut(RL.E), H2 = evOut(RL.D);
+const slowWins = [{s0: SN.cue - 0.1, s1: SN.cue + 0.5, slow: 0.5}, {s0: SP.H1[0] - 0.1, s1: SP.H1[1] + 0.45, slow: 0.45}, {s0: SP.H2[0] - 0.1, s1: H2.t + 0.3, slow: 0.5}, {s0: GF.t - 0.2, s1: GF.t + 0.5, slow: 0.45}, {s0: 22.3, s1: ENDS, slow: 0.55}];
+const TM = timeMap2(slowWins), {vidT: V, simT} = TM, END = V(ENDS), TOTAL = END + TAIL, NF = Math.round(TOTAL * FPS);
+const tsOf = v => v < END ? simT(Math.max(0, v)) : ENDS;
+const Wd = await world({floorY: PIT, accent: 0xffa028, accent2: 0x7cff3a, key: [-4, 30, 14], seed: 33, champ: CHAMP, mascot: [0, 1.2, -15.5], mascotS: 1.9, mascotY: 1.2, bg: 0x0a0604});
+const {scene, cam, grab, grade, std, L, avs, CH, ST} = Wd; L.key.intensity = 135; L.key.target.position.set(0, 0, 0); ST.M.group.rotation.y = 0;
+// arène en parquet
+const wood = (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 512; const g = c.getContext('2d'); for (let k = 0; k < 16; k++) { g.fillStyle = ['#b9803f', '#c48d4a', '#ad7536', '#c99650'][k % 4]; g.fillRect(0, k * 32, 512, 30); g.fillStyle = '#5a3615'; g.fillRect(0, k * 32 + 30, 512, 2); for (let j = 0; j < 4; j++) g.fillRect(((k * 97 + j * 150) % 512), k * 32, 2, 30); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })();
+const arena = new THREE.Mesh(new THREE.CylinderGeometry(R_ARENA + 0.8, R_ARENA + 0.8, 1.2, 72), [new THREE.MeshStandardMaterial({color: 0x3a2412, roughness: 0.6}), new THREE.MeshStandardMaterial({map: wood, roughness: 0.55}), new THREE.MeshStandardMaterial({color: 0x3a2412})]); arena.position.y = -0.6; arena.receiveShadow = true; scene.add(arena);
+const ring = new THREE.Mesh(new THREE.TorusGeometry(R_ARENA + 0.85, 0.1, 12, 100), new THREE.MeshBasicMaterial({color: 0x7cff3a, toneMapped: false})); ring.rotation.x = Math.PI / 2; ring.position.y = 0.02; scene.add(ring);
+stagePodium(scene, 0, 1.2, -15.5, 3.6);
+// accessoires
+const M = (c, o = {}) => new THREE.MeshStandardMaterial({color: c, roughness: 0.55, ...o});
+function makeProp(type, k) { const g = new THREE.Group(); const add = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+  if (type === 'crate') { add(new THREE.BoxGeometry(1.7, 1.7, 1.7), M(0xc98a4b), 0, 0.85, 0); for (const [x, z] of [[-.85, -.85], [.85, -.85], [-.85, .85], [.85, .85]]) add(new THREE.BoxGeometry(0.22, 1.76, 0.22), M(0x7a4a22), x, 0.85, z); add(new THREE.BoxGeometry(1.78, 0.18, 1.78), M(0x7a4a22), 0, 0.1, 0); add(new THREE.BoxGeometry(1.78, 0.18, 1.78), M(0x7a4a22), 0, 1.6, 0); }
+  if (type === 'barrel') { add(new THREE.CylinderGeometry(0.8, 0.8, 1.9, 24), M(0xa8442a), 0, 0.95, 0); for (const y of [0.35, 0.95, 1.55]) add(new THREE.TorusGeometry(0.82, 0.06, 8, 28), M(0x3a3a44, {metalness: 0.6}), 0, y, 0).rotation.x = Math.PI / 2; }
+  if (type === 'cone') { add(new THREE.BoxGeometry(1.9, 0.15, 1.9), M(0x222228), 0, 0.075, 0); add(new THREE.ConeGeometry(0.85, 2.0, 24), M(0xff7a1a), 0, 1.15, 0); add(new THREE.CylinderGeometry(0.5, 0.58, 0.28, 24), M(0xffffff), 0, 0.95, 0); }
+  if (type === 'plant') { add(new THREE.CylinderGeometry(0.75, 0.55, 0.9, 20), M(0xb5532f), 0, 0.45, 0); add(new THREE.SphereGeometry(0.95, 20, 16), M(0x2fae4e), 0, 1.55, 0); add(new THREE.SphereGeometry(0.5, 14, 10), M(0x3fd060), 0.6, 1.9, 0.2); add(new THREE.SphereGeometry(0.45, 14, 10), M(0x3fd060), -0.5, 2.0, -0.3); }
+  if (type === 'trash') { add(new THREE.CylinderGeometry(0.8, 0.68, 1.7, 22), M(0x7a8a99, {metalness: 0.5}), 0, 0.85, 0); add(new THREE.CylinderGeometry(0.86, 0.86, 0.2, 22), M(0x5a6877, {metalness: 0.5}), 0, 1.8, 0); add(new THREE.TorusGeometry(0.22, 0.06, 8, 16), M(0x2a2a33), 0, 2.0, 0); }
+  if (type === 'ball') { add(new THREE.SphereGeometry(1.0, 24, 18), M(0xff4d6d), 0, 1.0, 0); add(new THREE.TorusGeometry(1.0, 0.07, 8, 32), M(0xffffff), 0, 1.0, 0).rotation.x = Math.PI / 2; add(new THREE.TorusGeometry(1.0, 0.07, 8, 32), M(0x4dd0ff), 0, 1.0, 0); }
+  g.rotation.y = (k * 1.7) % 6.28; return g; }
+const PR = props.map((p, k) => { const g = makeProp(p.type, k); scene.add(g); const rn = ((k * 53) % 100) / 100; return {...p, g, popT: p.owner >= 0 ? S.pop[p.owner] : 2.8 + rn * 2.2}; });
+// B : une caisse… avec des jambes ; E : la couronne dépasse
+const pB = PR.find(q => q.owner === RL.B); pB.g.children.forEach(c => c.position.y += 0.75); const legs = [-0.22, 0.22].map(x => { const lg = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.8, 0.36), M(0x2a3a8a)); lg.position.set(x, 0.4, 0); lg.castShadow = true; pB.g.add(lg); return lg; });
+const pE = PR.find(q => q.owner === RL.E); const crown2 = await loadGLB('assets/crown.glb'); crown2.scale.setScalar(1.0); scene.add(crown2); const eTop = new THREE.Box3().setFromObject(pE.g).max.y || 2;
+const pA = PR.find(q => q.owner === RL.A), pF = PR.find(q => q.owner === RL.F), pG = PR.find(q => q.owner === RL.G), pD = PR.find(q => q.owner === RL.D);
+const smashT = {}; for (const e of EV) { if (e.k === 'decoy' || e.k === 'final') { const p = PR.find(q => q.spot === e.spot); if (p) smashT[p.id] = e.t; } if (e.k === 'out' || e.k === 'double') for (const i of e.ids) { const p = PR.find(q => q.owner === i); if (p) smashT[p.id] = e.t; } }
+{ const px = PR.find(q => q.spot === SP.X); if (px) smashT[px.id] = H2.t; } smashT[pG.id] = GF.t + 0.35; smashT[PR.find(q => q.owner === W).id] = 22.5;
+// marteau géant
+const mal = new THREE.Group(); { const hd = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.3, 2.3), M(0xffcc22, {metalness: 0.2})); hd.position.y = 1.2; mal.add(hd); for (const sx of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.4, 2.4, 2.4), M(0xd02a2a)); b.position.set(sx * 1.55, 1.2, 0); mal.add(b); } const hl = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 14, 14), M(0x7a4a22)); hl.position.y = 9; mal.add(hl); mal.traverse(o => { if (o.isMesh) o.castShadow = true; }); scene.add(mal); }
+// aimant géant
+const mag = new THREE.Group(); { const u = new THREE.Mesh(new THREE.TorusGeometry(1.7, 0.6, 14, 30, Math.PI), M(0xd8262f, {metalness: 0.3})); u.rotation.z = Math.PI; mag.add(u); for (const sx of [-1, 1]) { const t = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.9, 20), M(0xd9dde6, {metalness: 0.8, roughness: 0.25})); t.position.set(sx * 1.7, -0.45, 0); mag.add(t); } const r = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 20, 8), M(0x555566)); r.position.y = 11; mag.add(r); mag.traverse(o => { if (o.isMesh) o.castShadow = true; }); scene.add(mag); }
+const MAGP = S.MAG; const magY = ts => { const a = MG.cue - 0.8, b = MG.t + 1.6; if (ts < a || ts > b + 1.2) return 40; if (ts < MG.cue) return lerp(24, MAGP[1], smooth((ts - a) / 0.8)); if (ts < b) return MAGP[1] + 0.15 * Math.sin(ts * 30) * (ts < MG.t + 0.9 ? 1 : 0); return lerp(MAGP[1], 26, smooth((ts - b) / 1.0)); };
+const mark = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.8, 40), new THREE.MeshBasicMaterial({color: 0xff2a2a, toneMapped: false, side: THREE.DoubleSide, transparent: true, opacity: 0.9})); mark.rotation.x = -Math.PI / 2; mark.position.y = 0.04; scene.add(mark);
+const spotOfOwner = i => { if (i === RL.D) { const a = spots[SP.Dnew], x = spots[SP.X]; return [a[0] + (x[0] - a[0]) * 0.8, a[1] + (x[1] - a[1]) * 0.8]; } return spots[S.spotOf[i]]; };
+const targetOf = e => { if (e.k === 'decoy' || e.k === 'final' || e.k === 'miss') { const s = spots[e.spot]; return [s[0], s[1]]; } if (e.k === 'magnet') return [MAGP[0], MAGP[2]]; if (e.how === 'hop2') { const a = spotOfOwner(RL.D), x = spots[SP.X]; return [(a[0] + x[0]) / 2, (a[1] + x[1]) / 2]; } return spotOfOwner(e.ids[0]); };
+const HV = 8.5; const HEV = EV.filter(e => e.k !== 'magnet');
+function malletState(ts) { let x = 0, z = -2, y = 24, rz = 0.12 * Math.sin(ts * 2);
+  for (let k = 0; k < HEV.length; k++) { const e = HEV[k], [tx, tz] = targetOf(e), tH = e.t - 1.0, prev = HEV[k - 1], [px, pz] = prev ? targetOf(prev) : [0, -2];
+    if (ts < tH) { if (k === 0) { const u = smooth((ts - 4.6) / 1.2); x = lerp(0, tx, u); z = lerp(-2, tz, u); y = lerp(24, HV, u); } else { const u = smooth((ts - (prev.t + 0.9)) / Math.max(0.1, tH - prev.t - 0.9)); x = lerp(px, tx, u); z = lerp(pz, tz, u); y = (ts > MG.cue - 0.9 && ts < MG.t + 1.6) ? 26 : HV; } return {x, z, y, rz, tgt: [tx, tz]}; }
+    if (ts < e.t + 0.9) { x = tx; z = tz; const a = e.t - 0.22;
+      if (e.how === 'golf') { const l = Math.hypot(tx, tz) || 1, ox = -tx / l, oz = -tz / l; let u = ts < a ? 0 : Math.min(1.3, (ts - a) / 0.22); const d = 5.5 - 5.0 * u; return {x: tx + ox * d, z: tz + oz * d, y: ts < a ? lerp(HV, 1.4, smooth((ts - tH) / 0.6)) : 1.4, rz: Math.PI / 2 * Math.min(1, (ts - tH) / 0.5), ry: Math.atan2(ox, oz), tgt: [tx, tz]}; }
+      if (ts < a) y = HV + 0.4 * Math.sin((ts - tH) * 6); else if (ts < e.t) y = lerp(HV, 0, ((ts - a) / 0.22) ** 2); else if (ts < e.t + 0.35) y = 0; else y = lerp(0, HV, smooth((ts - e.t - 0.35) / 0.55)); return {x, z, y, rz, tgt: [tx, tz]}; } }
+  const e = HEV.at(-1), [tx, tz] = targetOf(e); const u = smooth((ts - e.t - 0.9) / 1.2); return {x: tx, z: tz, y: lerp(HV, 26, u), rz, tgt: null}; }
+// particules
+const fx = new Bursts(scene, 9000); let sd = 1; const RB = ['#ff3355', '#ffcc00', '#33dd66', '#33aaff', '#aa66ff', '#ff66cc', '#ffffff'];
+for (const e of HEV) { const [tx, tz] = targetOf(e); fx.add({t0: e.t, pos: [tx, 0.6, tz], n: 160, speed: 7, up: 1.2, cone: 0.9, colors: ['#ffcc00', '#ffffff', '#ff7a1a'], glow: 1.4, life: 0.8, size: 0.2, gravity: 9, seed: sd++, shrink: true}); }
+for (const p of PR) { const [x, z] = [spots[p.spot][0], spots[p.spot][1]]; fx.add({t0: p.popT, pos: [x, 1.0, z], n: 36, speed: 3, up: 0.8, cone: 1.5, colors: ['#ffffff', '#7cff3a', '#ffe070'], glow: 1.8, life: 0.7, size: 0.14, gravity: 1, seed: 40 + p.id, shrink: true}); }
+{ const s = spots[pA.spot]; fx.add({t0: SN.cue + 0.05, pos: [s[0], 1.8, s[1]], n: 120, speed: 4.5, up: 0.4, cone: 0.7, colors: ['#ffffff', '#e8f4ff', '#c8e0ff'], glow: 0.6, life: 0.9, size: 0.28, gravity: -0.5, seed: 77, shrink: true, drag: 2}); }
+fx.add({t0: MG.t, pos: [MAGP[0], MAGP[1] - 2.5, MAGP[2]], n: 90, speed: 4, up: 0.2, colors: ['#9ad0ff', '#ffffff'], glow: 2, life: 0.6, size: 0.12, gravity: 4, seed: 88, shrink: true});
+for (let q = 0; q < 6; q++) { const s = spots[pF.spot]; fx.add({t0: LF.cue + q * 0.15, pos: [s[0], 2.3, s[1]], n: 6, speed: 1.6, up: 1, colors: ['#ffe070', '#ffffff'], glow: 1.5, life: 0.6, size: 0.12, gravity: -1, seed: 300 + q, shrink: true}); }
+for (let k = 0; k < 8; k++) fx.add({t0: ENDS - 1 + k * 0.12, pos: [-3 + 6 * (k % 4) / 3, 9, 0], n: 90, speed: 3.5, up: -0.2, colors: RB, glow: 1.1, life: 3, size: 0.1, gravity: 3, seed: 900 + k, drag: 2});
+for (let k = 0; k < 70; k++) fx.add({t0: k * 0.4, pos: [-20 + (k * 3.7) % 40, PIT + 1, -20 + (k * 5.3) % 40], n: 4, speed: 1, up: 1.6, cone: 0.3, colors: ['#7cff3a', '#ffa028'], glow: 2.2, life: 3, size: 0.09, gravity: -1.8, seed: 500 + k, shrink: true, drag: 0.3});
+// ---------- scénario ----------
+const E = Episode(); E.counter.push([0, `${N}/${N}`]); const tOut = i => evOut(i).t;
+E.say(0.1, 'Cache-toi vite !'); E.ban(0, HOOK, 'CACHE-TOI VITE !', 'hook'); E.say(1.5, `Le ${num(CHAMP + 1)} remet son titre !`); E.ban(HOOK, 1.4, `${id1(CHAMP)} REMET SON TITRE EN JEU`, 'champ');
+E.say(V(3.4), 'Tous en objets !'); E.fx(0, 'whoosh_intro'); for (const d of [1.2, 0.6, 0.3]) E.fx(HOOK - d, 'countdown_beep'); E.fx(HOOK, 'countdown_beep', {hi: true});
+E.say(V(5.3), 'Trouve les vrais !'); E.ban(V(5.3), 1.1, 'TROUVE LES 8 VRAIS !', 'title');
+E.say(V(6.4) - 0.1, 'Rien dedans !'); E.ban(V(6.4) + 0.05, 0.9, 'RIEN DEDANS !', 'chaos');
+E.say(V(SN.cue) - 0.05, 'Atchoum !'); E.ban(V(SN.cue), 1.2, `ATCHOUM ! UN OBJET ÉTERNUE`, 'grab'); E.ban(V(SN.t) + 0.05, 1.1, `${id1(RL.A)} SE TRAHIT !`, 'out'); E.fx(V(SN.cue), 'pop', {f: 900}); E.fx(V(SN.cue) + 0.08, 'whoosh');
+E.say(V(tOut(RL.B)) - 1.3, 'Une caisse avec des jambes ?'); E.ban(V(tOut(RL.B)) - 0.9, 0.9, 'UNE CAISSE… AVEC DES JAMBES ?', 'chaos'); E.ban(V(tOut(RL.B)) + 0.05, 1.2, `${id1(RL.B)} A OUBLIÉ SES JAMBES !`, 'out');
+E.say(V(SP.H1[0]) - 0.1, `Le ${num(RL.D + 1)} change de cachette !`); E.ban(V(SP.H1[0]), 1.5, `${id1(RL.D)} CHANGE DE CACHETTE !`, 'dodge');
+E.say(V(MG.cue) - 0.3, 'Aimant géant !'); E.ban(V(MG.cue) - 0.3, 1.3, 'AIMANT GÉANT !', 'title'); E.ban(V(MG.t) + 0.05, 1.2, `${id1(RL.C)} ASPIRÉ PAR L'AIMANT !`, 'out'); E.fx(V(MG.cue), 'heartbeat_slowmo', {until: V(MG.t)});
+E.say(V(SP.H2[0]) - 0.1, 'Il ressaute… pile dessous !'); E.ban(V(SP.H2[0]), 1.3, `${id1(RL.D)} RESSAUTE…`, 'chaos'); E.ban(V(H2.t) + 0.05, 1.1, `… PILE SOUS LE MARTEAU !`, 'out');
+E.say(V(CR.t) - 1.4, 'La couronne dépasse !'); E.ban(V(CR.t) - 1.0, 1.0, 'LA COURONNE DÉPASSE !', 'chaos'); E.ban(V(CR.t) + 0.05, 1.2, `${id1(RL.E)} CHAMPION DÉMASQUÉ !`, 'out');
+E.say(V(LF.cue) - 0.05, 'Qui rigole là ?'); E.ban(V(LF.cue), 0.9, 'QUI RIGOLE LÀ ?', 'chaos'); E.ban(V(LF.t) + 0.05, 1.1, `${id1(RL.F)} TRAHI PAR SON FOU RIRE !`, 'out'); for (let q = 0; q < 6; q++) E.fx(V(LF.cue) + q * 0.13, 'blip', {f: 600 + (q % 2) * 250});
+E.say(V(GF.t) - 0.9, 'Coup de golf !'); E.ban(V(GF.t) - 0.4, 1.3, 'COUP DE GOLF !', 'title'); E.ban(V(GF.t) + 0.45, 1.0, `${id1(RL.G)} EXPÉDIÉ DANS LE VIDE !`, 'out');
+E.say(V(22.5) - 0.9, 'Le temps est écoulé !'); E.ban(V(22.5) - 0.5, 1.2, 'TEMPS ÉCOULÉ !', 'duel');
+E.say(END - 1.9, `Le ${num(W + 1)} gagne ! Abonne-toi pour jouer !`); E.ban(END - 0.45, 1.05, `LE ${id1(W)} GAGNE !`, 'win'); E.fx(END - 0.3, 'fanfare');
+for (const e of HEV) { E.fx(V(e.t), 'explosion_heavy'); E.fx(V(e.t) - 0.25, 'whoosh'); E.flashes.push(V(e.t)); } for (const f of S.falls) { E.fx(V(f.t), 'bell'); E.fx(V(f.t) + 0.05, 'fall'); }
+E.fx(V(SP.H1[0]), 'crowd_gasp'); for (let q = 0; q < 10; q++) E.fx(V(17.6) + q * 0.5, 'countdown_beep', {hi: q > 6});
+{ let k = 0; for (const f of S.falls.slice().sort((a, b) => a.t - b.t)) { k++; E.counter.push([V(f.t) + 0.25, `${N - k}/${N}`]); } }
+for (const e of EV) E.reactions.push({t: V(e.t) - 0.2, mode: 'laugh', dur: 1.1}); E.reactions.sort((a, b) => a.t - b.t);
+const raw = [{t0: 0, t1: HOOK, cam: 'hook', phase: 'HOOK_WIDE'}, {t0: HOOK, t1: 4.0, cam: 'champ', phase: 'HOOK_CHAMPION'}];
+const prc = (p, t0, t1, ph, o = {}) => raw.push({t0, t1, cam: 'prop', p, phase: ph, ...o});
+raw.push({t0: V(6.4) - 1.0, t1: V(6.4) + 0.7, cam: 'ham', e: EV[0], phase: 'HAMMER_DECOY'});
+prc(pA, V(SN.cue) - 0.4, V(SN.t) + 0.8, 'SNEEZE_REVEAL'); prc(pB, V(tOut(RL.B)) - 1.3, V(tOut(RL.B)) + 0.8, 'LEGS_GIVEAWAY', {low: 1});
+raw.push({t0: V(SP.H1[0]) - 0.4, t1: V(12.25) + 0.6, cam: 'dodge', phase: 'EXTREMIS_HOP_SLOWMO'});
+raw.push({t0: V(MG.cue) - 0.6, t1: V(MG.t) + 1.0, cam: 'magnet', phase: 'GIANT_MAGNET'});
+raw.push({t0: V(SP.H2[0]) - 0.4, t1: V(H2.t) + 0.7, cam: 'dodge', phase: 'HOP_INTO_HAMMER'});
+prc(pE, V(CR.t) - 1.5, V(CR.t) + 0.7, 'CROWN_GIVEAWAY', {crown: 1}); prc(pF, V(LF.cue) - 0.3, V(LF.t) + 0.7, 'GIGGLE_GIVEAWAY');
+raw.push({t0: V(GF.t) - 1.1, t1: V(GF.t) + 1.3, cam: 'golf', phase: 'GOLF_SWING_SLOWMO'});
+raw.push({t0: V(22.5) - 1.3, t1: V(22.5) + 0.1, cam: 'final', phase: 'FINAL_TIMER'}); raw.push({t0: V(22.5) + 0.1, t1: TOTAL, cam: 'win', phase: 'VICTORY'});
+raw.sort((a, b) => a.t0 - b.t0); for (let k = 1; k < raw.length; k++) { const p = raw[k - 1], c = raw[k]; if (c.t0 < p.t1) { if (c.t0 - p.t0 >= 0.6) p.t1 = c.t0; else c.t0 = p.t1; } }
+for (let k = raw.length - 1; k >= 0; k--) if (raw[k].t1 - raw[k].t0 < 0.3) raw.splice(k, 1);
+const shots = buildShots(raw, TOTAL, v => TM.slowAt(simT(Math.max(0, Math.min(v, END))))).map(s => ({...s, phase: s.t0 >= TOTAL - 0.5 ? 'LOOP_CUT' : s.phase}));
+const camShot = v => shots.find(s => v >= s.t0 && v < s.t1) || shots.at(-1);
+window.META = finalizeMeta({FPS, NF, TOTAL, END, E, extra: {outs: S.falls.map(f => [f.i + 1, +V(f.t).toFixed(1)]), seed: SEED, n: N, game: 'hide', title: 'CACHE-CACHE DE PROPS', winner: W + 1, champion: CHAMP + 1, roles: RL, counterLabel: 'EN VIE', shots, musicGaps: [],
+  streak: [[0, STREAK, CHAMP + 1], [V(tOut(CHAMP)), 0, CHAMP + 1], [END - 0.5, 1, W + 1]], music: {bpm: 124, roots: [50, 46, 43, 48], minor: false, intense: V(15)}}});
+console.log('EV', JSON.stringify(EV.map(e => [e.k, e.how || '', +V(e.t).toFixed(1)])), 'END', END.toFixed(1), JSON.stringify(RL));
+// ---------- rendu ----------
+window.NF = NF;
+const trackP = (i, ts) => { const p = evalTrack(S.tracks[i], ts); return V3(p.x, p.y, p.z); };
+const PP = (p, ts) => propPos(p, ts, spots, SP, RL, EV);
+const VDC = {}; function viewDir(s, pw, tp) { const key = s.t0.toFixed(3); if (VDC[key]) return VDC[key]; const tgt = tp || s.p, tm = tsOf(s.t0 + 0.4); let best = null, bs = -1e9;
+  const others = PR.filter(q => q !== tgt).map(q => PP(q, tm)); const l = Math.hypot(pw.x, pw.z) || 1;
+  for (let a = 0; a < 24; a++) { const ang = a / 24 * Math.PI * 2, dx = Math.sin(ang), dz = Math.cos(ang); if (dz < -0.35) continue; let m = 99;
+    for (const o of others) { const rx = o.x - pw.x, rz = o.z - pw.z, u = rx * dx + rz * dz; if (u < 0.3 || u > 8) continue; const dist = Math.abs(rx * dz - rz * dx); m = Math.min(m, dist - 0.08 * u); }
+    const sc = Math.min(m, 3) + 0.6 * dz + 0.3 * ((pw.x * dx + pw.z * dz) / l); if (sc > bs) { bs = sc; best = [dx, dz]; } }
+  return (VDC[key] = best); }
+window.renderFrame = i => {
+  const tv = i / FPS, ts = tsOf(Math.min(tv, TOTAL)); const shot = camShot(tv);
+  std.update(tv);
+  PR.forEach((p, k) => { const pw = PP(p, ts), sm = smashT[p.id]; let sc = ts < p.popT ? 0 : Math.min(1, (ts - p.popT) / 0.3); sc = sc < 1 ? sc * (1 + 0.25 * Math.sin(sc * Math.PI)) : 1; const gone = sm !== undefined && ts >= sm; p.g.visible = !gone && sc > 0.01;
+    let breath = p.owner >= 0 ? 1 + 0.035 * Math.sin(tv * 9 + k) : 1, jy = 0, rx = 0, rzz = pw.rz || 0;
+    if (p === pA && ts >= SN.cue - 0.35 && ts < SN.cue + 0.35) { const d = ts - SN.cue; if (d < 0) { breath *= 1 + 0.12 * (1 + d / 0.35); } else { jy = 0.7 * Math.sin(Math.PI * Math.min(1, d / 0.35)); breath *= 0.85; rx = -0.3 * Math.sin(Math.PI * d / 0.35); } }
+    if (p === pF && ts >= LF.cue && ts < LF.t) { jy = Math.abs(Math.sin(ts * 22)) * 0.18; rzz = 0.12 * Math.sin(ts * 31); }
+    p.g.scale.set(sc, sc * breath, sc); p.g.position.set(pw.x, pw.y + jy, pw.z); p.g.rotation.x = rx; p.g.rotation.z = rzz; });
+  legs.forEach((lg, j) => { lg.rotation.x = 0.35 * Math.sin(tv * 6 + j * Math.PI) * (ts > tOut(RL.B) - 1.4 ? 1 : 0.25); });
+  { const pw = PP(pE, ts); crown2.visible = ts >= pE.popT + 0.2 && ts < CR.t; crown2.position.set(pw.x, pw.y + eTop + 0.05 + 0.06 * Math.sin(tv * 4), pw.z); crown2.rotation.y = tv * 1.5; }
+  avs.forEach((a, k) => { const p = evalTrack(S.tracks[k], ts); const o = poseOf(p, tv, k); o.x = p.x; o.y = p.y + TORSO; o.z = p.z; const rv = S.reveal[k] + (k === RL.G ? 0.35 : 0); const hid = ts >= S.pop[k] + 0.04 && ts < rv; o.vis = !hid && o.y > PIT - 0.4; applyPose(a, o); a.group.visible = o.vis; a.tag.visible = o.vis && p.kind !== 'fall'; a.tag.position.set(p.x, o.y + 1.15, p.z); });
+  const g0 = avs[CHAMP].group.position; CH.update({x: g0.x, y: g0.y, z: g0.z}, tv, avs[CHAMP].group.visible && g0.y > -4, 0.04); fx.update(ts);
+  const ms = malletState(ts); mal.position.set(ms.x, ms.y, ms.z); mal.rotation.set(0, ms.ry || 0, ms.rz || 0); mark.visible = !!ms.tgt && ms.y > 0.3 && ms.y < 12 && !(ms.rz > 0.5); if (ms.tgt) { mark.position.set(ms.tgt[0], 0.04, ms.tgt[1]); mark.scale.setScalar(1 + 0.15 * Math.sin(tv * 14)); }
+  mag.position.set(MAGP[0], magY(ts), MAGP[2]);
+  const shake = Math.max(shakeAt(ts, HEV.map(e => e.t), 0.4, 0.7), 0);
+  const hamPos = e => { const [tx, tz] = targetOf(e); return V3(tx, 1.2, tz); };
+  const cams = {
+    hook: v => { const k = smooth(v / HOOK); return {pos: V3(lerp(-6, 0, k), lerp(11, 15, k), lerp(26, 24, k)), look: V3(0, 2.5, -2)}; },
+    champ: v => { const p = trackP(CHAMP, ts), k = smooth((v - HOOK) / 1.4); return {pos: V3(p.x + 2.2 - 2.4 * k, p.y + 2.4, p.z + 6.4), look: V3(p.x, p.y + 1.2, p.z)}; },
+    wide: v => ({pos: V3(0, 17, 17), look: V3(0, 0.5, -1.5)}),
+    ham: (v, s) => { const h = hamPos(s.e), side = h.x < 0 ? -1 : 1; return {pos: V3(h.x + side * 4.5, 5.2, h.z + 13), look: V3(h.x, 2.6, h.z)}; },
+    prop: (v, s) => { const pw = PP(s.p, ts), dir = viewDir(s, pw), k = smooth((v - s.t0) / Math.max(0.5, s.t1 - s.t0)), ms = malletState(ts), near = ms.tgt && Math.hypot(ms.tgt[0] - pw.x, ms.tgt[1] - pw.z) < 1.5 ? Math.max(0, Math.min(1, 1.4 - ms.y / HV * 1.4)) : 0, pull = smooth(near), d = lerp(8.0, 5.6, k) + 5.5 * pull, hy = (s.low ? 2.2 : 3.8 + (s.crown ? 0.6 : 0)) + 5.0 * pull; return {pos: V3(pw.x + dir[0] * d, hy, pw.z + dir[1] * d), look: V3(pw.x, (s.low ? 0.6 : 1.2 + (s.crown ? 0.6 : 0)) + 1.2 * pull, pw.z)}; },
+    dodge: (v, s) => { const pp = PP(pD, ts), dir = viewDir(s, pp, pD); return {pos: V3(pp.x + dir[0] * 9, 3.4, pp.z + dir[1] * 9), look: V3(pp.x, 1.2 + pp.y * 0.5, pp.z)}; },
+    magnet: v => ({pos: V3(5.5, 4.2, 13), look: V3(0, lerp(1.5, 4.5, smooth((ts - MG.cue) / 0.8)), -1)}),
+    golf: v => { const s = spots[pG.spot]; const l = Math.hypot(s[0], s[1]) || 1, ox = s[0] / l, oz = s[1] / l; const pw = PP(pG, Math.min(ts, GF.t + 0.6)); return {pos: V3(s[0] - oz * 11 - ox * 3, 3.6, s[1] + ox * 11 - oz * 3), look: V3((s[0] + pw.x) / 2, 1.6 + Math.max(0, pw.y) * 0.4, (s[1] + pw.z) / 2)}; },
+    final: v => { const a = spots[SP.W], b = spots[SP.decoyW]; const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2; return {pos: V3(mx + 3.0, 3.0, mz + 7.5 - 1.0 * smooth((v - shot.t0) / 1.4)), look: V3(mx, 1.4, mz)}; },
+    win: v => { const sp = spots[SP.W], k = smooth((v - shot.t0) / 1.0); return {pos: V3(sp[0] + lerp(3, 0.6, k), lerp(4, 2.4, k), sp[1] + lerp(8, 5.2, k)), look: V3(sp[0], 1.6, sp[1])}; }};
+  const cc = director(shots, cams)(tv); cc.pos.x += Math.sin(tv * 90) * shake * 0.14; cc.pos.y += Math.cos(tv * 77) * shake * 0.14;
+  ST.update(tv, E.reactions, END); cam.fov = ['ham', 'prop', 'dodge', 'final', 'golf'].includes(shot.cam) ? 50 : 58; cam.updateProjectionMatrix(); cam.position.copy(cc.pos); cam.lookAt(cc.look); CH.fit(cam); fitTags(avs, cam, 0.5);
+  grade.uniforms.warm.value = Math.sin(tv * 0.3) * 0.1; window.CAMPOS = [shot.cam, cam.position.toArray().map(v => +v.toFixed(1))]; return grab(tv);
+};
+window.READY = true;
+</script></body></html>

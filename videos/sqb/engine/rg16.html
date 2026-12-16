@@ -1,0 +1,121 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#000">
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+// « Feu Rouge, Feu Vert » : Maître Brique tourne le dos puis se retourne ; qui bouge au rouge est foudroyé. Piste de glace.
+import {THREE, world, Episode, num, shakeAt, groupCam, finalizeMeta, FPS, HOOK, TAIL, buildShots, stagePodium, loadGLB, lerp, smooth, Bursts, timeMap2, director, evalTrack, poseOf, applyPose, fitTags, SC, TORSO} from './core16.js';
+import {build, N, PIT, HALF, Z0, ZF, ZM, GREENS, isGreen, mascotAngle, lampGreen} from './rg_sim.js';
+const QS = new URLSearchParams(location.search), CHAMP = +(QS.get('champ') ?? 3), W = +(QS.get('w') ?? 1), SEED = +(QS.get('data') || 4), STREAK = +(QS.get('streak') ?? 1);
+const S = build(SEED, W, CHAMP), RL = S.roles, id1 = i => `#${i + 1}`; const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const falls = S.falls.slice().sort((a, b) => a.t - b.t), tw = S.tW, ENDS = S.END0; const fo = i => falls.find(f => f.i === i).t;
+const RED = k => GREENS[k][1];
+const X = S.EVT, LZ = falls.filter(f => f.how === 'laser'), FI = falls.find(f => f.how === 'ice');
+const slowWins = [{s0: RED(0) - 0.1, s1: fo(RL.A) + 0.4, slow: 0.6}, {s0: X.PUSH - 0.3, s1: X.CT + 0.35, slow: 0.5}, {s0: X.BT - 0.5, s1: X.BT + 0.3, slow: 0.65}, {s0: X.ET - 0.7, s1: X.ET + 0.3, slow: 0.6}, {s0: RED(3) - 0.1, s1: fo(RL.D) + 0.35, slow: 0.55}, {s0: X.CRACK - 0.1, s1: X.FT + 0.45, slow: 0.6}, {s0: tw - 0.35, s1: ENDS, slow: 0.55}];
+const TM = timeMap2(slowWins), {vidT: V, simT} = TM, END = V(ENDS), TOTAL = END + TAIL, NF = Math.round(TOTAL * FPS);
+const tsOf = v => v < END ? simT(Math.max(0, v)) : ENDS;
+const Wd = await world({floorY: PIT, accent: 0x00e5ff, accent2: 0xff3b5c, key: [-6, 30, 30], seed: 21, champ: CHAMP, mascot: [0, 1.5, ZM], mascotS: 3.0, mascotY: 1.5, bg: 0x04101c});
+const {scene, cam, grab, grade, std, L, avs, CH, ST} = Wd; L.key.intensity = 110;
+const LEN = Z0 + 8 - (ZM + 4); const track = new THREE.Mesh(new THREE.BoxGeometry(HALF * 2 + 0.8, 1.6, LEN), new THREE.MeshStandardMaterial({color: 0x4f7f9f, roughness: 0.3, metalness: 0.1})); track.position.set(0, -0.8, (Z0 + 8 + ZM + 4) / 2); track.receiveShadow = true; scene.add(track);
+const edgeMats = []; for (const sx of [-1, 1]) { const m = new THREE.MeshBasicMaterial({color: 0x00e5ff, toneMapped: false}); edgeMats.push(m); const e = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, LEN), m); e.position.set(sx * (HALF + 0.55), 0.02, track.position.z); scene.add(e); }
+for (let k = 0; k < 12; k++) { const l = new THREE.Mesh(new THREE.BoxGeometry(HALF * 2, 0.02, 0.08), new THREE.MeshBasicMaterial({color: 0xcfeeff})); l.position.set(0, 0.012, Z0 - k * 5 + 6); scene.add(l); }
+const sl = new THREE.Mesh(new THREE.BoxGeometry(HALF * 2, 0.03, 0.5), new THREE.MeshBasicMaterial({color: 0xffffff})); sl.position.set(0, 0.03, Z0 + 1.5); scene.add(sl);
+// ligne d'arrivée à damier + portique
+const chk = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 32; const g = c.getContext('2d'); for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) { g.fillStyle = (i + j) % 2 ? '#fff' : '#111'; g.fillRect(i * 16, j * 16, 16, 16); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const fl = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, 1.2), new THREE.MeshBasicMaterial({map: chk})); fl.rotation.x = -Math.PI / 2; fl.position.set(0, 0.03, ZF - 0.3); scene.add(fl);
+for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.5, 7, 0.5), new THREE.MeshStandardMaterial({color: 0x15152a, metalness: 0.6, roughness: 0.4})); p.position.set(sx * (HALF + 0.5), 3.5, ZF - 0.3); scene.add(p); }
+const bar = new THREE.Mesh(new THREE.BoxGeometry(HALF * 2 + 1.5, 0.7, 0.5), new THREE.MeshBasicMaterial({color: 0xffffff, map: chk})); bar.position.set(0, 7, ZF - 0.3); scene.add(bar);
+// feux de signalisation (lampe de Maître Brique + deux mâts au départ)
+const lampMat = new THREE.MeshBasicMaterial({color: 0xff2030, toneMapped: false}); const lamp = new THREE.Mesh(new THREE.SphereGeometry(1.6, 24, 18), lampMat); lamp.position.set(0, 16.5, ZM); scene.add(lamp);
+const lampLight = new THREE.PointLight(0xff2030, 160, 60, 1.6); lampLight.position.set(0, 16.5, ZM + 3); scene.add(lampLight);
+const posts = []; for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 6, 10), new THREE.MeshStandardMaterial({color: 0x22223a})); p.position.set(sx * (HALF + 1.4), 3, Z0 + 5); scene.add(p); const b = new THREE.Mesh(new THREE.SphereGeometry(0.8, 18, 14), lampMat.clone()); b.position.set(sx * (HALF + 1.4), 6.4, Z0 + 5); scene.add(b); posts.push(b); }
+// laser
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 1, 8), new THREE.MeshBasicMaterial({color: 0xff2030, toneMapped: false})); beam.visible = false; scene.add(beam);
+const fx = new Bursts(scene, 9000); let sd = 1; const RB = ['#ff3355', '#ffcc00', '#33dd66', '#33aaff', '#aa66ff', '#ff66cc', '#ffffff'];
+for (const f of LZ) fx.add({t0: f.t, pos: [f.wx, 1.0 + f.wy, f.wz], n: 120, speed: 6, up: 1, colors: ['#ff4050', '#ffffff', '#ffd040'], glow: 1.8, life: 0.7, size: 0.16, gravity: 5, seed: sd++, shrink: true});
+fx.add({t0: FI.t, pos: [FI.wx, 0.2, FI.wz], n: 220, speed: 6.5, up: 1.6, cone: 0.8, colors: ['#e8fbff', '#9ee8ff', '#ffffff'], glow: 1.2, life: 0.9, size: 0.2, gravity: 12, seed: 61, shrink: true});
+for (let k = 0; k < 8; k++) fx.add({t0: tw + 0.1 + k * 0.12, pos: [-3 + 6 * (k % 4) / 3, 8, ZF - 2], n: 90, speed: 3.5, up: -0.2, colors: RB, glow: 1.1, life: 3, size: 0.1, gravity: 3, seed: 900 + k, drag: 2});
+for (let k = 0; k < 70; k++) fx.add({t0: k * 0.4, pos: [-20 + (k * 3.7) % 40, PIT + 1, 20 - (k * 9.7) % 70], n: 4, speed: 1, up: 1.6, cone: 0.3, colors: ['#00e5ff', '#ffffff'], glow: 2, life: 3, size: 0.09, gravity: -1.8, seed: 500 + k, shrink: true, drag: 0.3});
+for (const k of [0, 1, 2, 4]) fx.add({t0: GREENS[k][1], pos: [0, 15, ZM + 2], n: 40, speed: 4, up: 0.2, colors: ['#ff2030', '#ffffff'], glow: 2, life: 0.5, size: 0.2, gravity: 0, seed: 700 + k, shrink: true});
+// pièce d'or piégée (devant E) + glace qui craque (sous F)
+const pE0 = evalTrack(S.tracks[RL.E], X.COIN); const COINP = [pE0.x, 0.75, pE0.z - 1.0];
+const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.12, 32), new THREE.MeshStandardMaterial({color: 0xffc21a, metalness: 0.9, roughness: 0.2, emissive: 0x5a3400, emissiveIntensity: 0.25})); coin.rotation.x = Math.PI / 2; scene.add(coin); const coinL = new THREE.PointLight(0xffc040, 5, 5, 2); scene.add(coinL);
+fx.add({t0: X.COIN, pos: [COINP[0], 3, COINP[2]], n: 50, speed: 2.5, up: -1, colors: ['#ffe070', '#ffffff'], glow: 2, life: 0.7, size: 0.12, gravity: 4, seed: 66, shrink: true});
+const crackTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.strokeStyle = '#ffffff'; g.lineCap = 'round'; let r = 7; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647; for (let k = 0; k < 14; k++) { let x = 128, y = 128, a = k / 14 * Math.PI * 2; g.lineWidth = 5; g.beginPath(); g.moveTo(x, y); for (let q = 0; q < 6; q++) { a += (rnd() - 0.5) * 0.9; x += Math.cos(a) * 20; y += Math.sin(a) * 20; g.lineTo(x, y); g.lineWidth = 4 - q * 0.5; } g.stroke(); } for (let q = 1; q < 4; q++) { g.lineWidth = 2; g.beginPath(); g.arc(128, 128, q * 30 + rnd() * 8, 0, 6.3); g.stroke(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const crack = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), new THREE.MeshBasicMaterial({map: crackTex, transparent: true, toneMapped: false, color: 0xcff6ff, depthWrite: false})); crack.rotation.x = -Math.PI / 2; crack.position.set(FI.wx, 0.035, FI.wz - 0.6); scene.add(crack);
+const hole = new THREE.Mesh(new THREE.CircleGeometry(1.0, 28), new THREE.MeshBasicMaterial({color: 0x01060c})); hole.rotation.x = -Math.PI / 2; hole.position.set(FI.wx, 0.04, FI.wz - 0.3); scene.add(hole);
+// ---------- scénario ----------
+const E = Episode(); E.counter.push([0, `${N}/${N}`]);
+E.say(0.1, 'Bouge au rouge, tu tombes !'); E.ban(0, HOOK, 'NE BOUGE PAS AU ROUGE !', 'hook'); E.say(1.55, `Le ${num(CHAMP + 1)} remet son titre !`); E.ban(HOOK, 1.4, `${id1(CHAMP)} REMET SON TITRE EN JEU`, 'champ');
+E.fx(0, 'whoosh_intro'); for (const d of [1.2, 0.6, 0.3]) E.fx(HOOK - d, 'countdown_beep'); E.fx(HOOK, 'countdown_beep', {hi: true});
+E.say(V(GREENS[0][0]) + 0.1, 'Feu vert, courez !'); E.ban(V(GREENS[0][0]) + 0.1, 1.0, 'FEU VERT !', 'title');
+E.say(V(RED(0)) + 0.05, `Rouge ! Le ${num(RL.A + 1)} patine !`); E.ban(V(RED(0)) + 0.05, 0.9, 'IL NE PEUT PAS FREINER !', 'chaos'); E.ban(V(fo(RL.A)) + 0.05, 1.1, `${id1(RL.A)} A GLISSÉ… FOUDROYÉ !`, 'out');
+E.say(V(X.PUSH) - 0.45, `Le ${num(RL.B + 1)} pousse le ${num(RL.C + 1)} !`); E.ban(V(X.PUSH) - 0.15, 1.0, `${id1(RL.B)} POUSSE ${id1(RL.C)} AU ROUGE !`, 'grab'); E.ban(V(X.CT) + 0.05, 1.0, `${id1(RL.C)} FOUDROYÉ PAR SA FAUTE !`, 'out'); E.fx(V(X.PUSH), 'pop', {f: 300});
+E.say(V(X.BT) - 0.95, 'Il fête ça… au rouge ?'); E.ban(V(X.BT) - 0.7, 0.7, 'IL DANSE… AU ROUGE ?', 'chaos'); E.ban(V(X.BT) + 0.05, 1.1, `${id1(RL.B)} PUNI PAR LE KARMA !`, 'out');
+E.say(V(X.COIN) + 0.05, 'Une pièce d’or ?'); E.ban(V(X.COIN) + 0.05, 1.0, 'UNE PIÈCE D’OR ?!', 'title'); E.ban(V(X.ET) + 0.05, 1.2, `${id1(RL.E)} N’A PAS RÉSISTÉ !`, 'out'); E.fx(V(X.COIN), 'blip', {f: 1300}); E.fx(V(X.COIN) + 0.12, 'blip', {f: 1700});
+E.say(V(RED(3)) - 0.5, 'Faux feu vert !'); E.ban(V(RED(3)) - 0.2, 1.0, 'FAUX FEU VERT !', 'chaos'); E.ban(V(fo(RL.D)) + 0.05, 1.1, `${id1(RL.D)} PIÉGÉ PAR LE FAUX VERT !`, 'out');
+E.say(V(GREENS[4][0]) - 0.05, 'Dernier sprint !'); E.ban(V(GREENS[4][0]), 0.75, 'DERNIER SPRINT !', 'duel');
+E.say(V(X.CRACK), 'La glace craque !'); E.ban(V(X.CRACK) - 0.05, 0.9, 'LA GLACE CRAQUE !', 'chaos'); E.ban(V(X.FT) + 0.05, 1.2, `${id1(RL.F)} PASSE À TRAVERS !`, 'out'); E.fx(V(X.CRACK), 'blip', {f: 2400}); E.fx(V(X.CRACK) + 0.2, 'blip', {f: 2000});
+E.say(V(tw) - 1.0, `Le ${num(W + 1)} passe ! Le champion plonge !`); E.ban(V(tw) - 0.55, 0.8, `${id1(W)} PASSE LA LIGNE !`, 'duel'); E.ban(V(X.DIVE) + 0.25, 1.3, `${id1(RL.G)} FOUDROYÉ EN PLEIN PLONGEON !`, 'out');
+E.say(END - 1.9, `Le ${num(W + 1)} gagne ! Abonne-toi pour jouer !`); E.ban(END - 0.45, 1.05, `LE ${id1(W)} GAGNE !`, 'win'); E.fx(END - 0.3, 'fanfare');
+for (const f of falls) { E.fx(V(f.t), 'bell'); E.fx(V(f.t) + 0.05, 'fall'); E.flashes.push(V(f.t)); E.fx(V(f.t), 'explosion_heavy'); E.fx(V(f.t) - 0.15, 'whoosh'); }
+for (let k = 0; k < GREENS.length; k++) { E.fx(V(GREENS[k][0]), 'blip', {f: 900}); E.fx(V(GREENS[k][1]), 'whoosh_dodge'); }
+E.fx(V(X.PUSH) + 0.1, 'crowd_gasp'); E.fx(V(X.COIN) + 0.1, 'heartbeat_slowmo', {until: V(X.ET)}); for (let q = 0; q < 10; q++) E.fx(END - 5 + q * 0.5, 'countdown_beep', {hi: q > 6});
+{ let k = 0; for (const f of falls) { k++; E.counter.push([V(f.t) + 0.25, `${N - k}/${N}`]); } }
+for (const f of falls) if (f.i !== RL.G && f.i !== RL.F) E.reactions.push({t: V(f.t) - 0.2, mode: 'laugh', dur: 1.0}); E.reactions.sort((a, b) => a.t - b.t);
+const raw = [{t0: 0, t1: HOOK, cam: 'hook', phase: 'HOOK_WIDE'}, {t0: HOOK, t1: 4.0, cam: 'champ', phase: 'HOOK_CHAMPION'}];
+const vic = (i, a, b, ph, o = {}) => raw.push({t0: V(fo(i)) - a, t1: V(fo(i)) + b, cam: 'vic', i, phase: ph, ...o});
+raw.push({t0: V(GREENS[0][0]) + 0.5, t1: V(RED(0)) - 0.5, cam: 'front', phase: 'FRONT_RUN'});
+raw.push({t0: V(RED(0)) - 0.5, t1: V(RED(0)) + 0.15, cam: 'mas', phase: 'MASCOT_TURN'}); raw.push({t0: V(RED(0)) + 0.15, t1: V(fo(RL.A)) + 0.8, cam: 'skate', i: RL.A, phase: 'ICE_SLIDE_NO_BRAKES'});
+raw.push({t0: V(GREENS[1][0]) + 0.3, t1: V(RED(1)) - 0.4, cam: 'side', phase: 'SIDE_RUN'});
+raw.push({t0: V(RED(1)) - 0.4, t1: V(X.CT) + 0.7, cam: 'grp', ids: [RL.B, RL.C], phase: 'SNEAKY_PUSH'});
+raw.push({t0: V(X.BT) - 1.0, t1: V(X.BT) + 0.7, cam: 'vic', i: RL.B, phase: 'KARMA_DANCE'});
+raw.push({t0: V(GREENS[2][0]) + 0.4, t1: V(RED(2)) - 0.2, cam: 'front', phase: 'FRONT_RUN'});
+raw.push({t0: V(RED(2)) - 0.2, t1: V(X.ET) + 0.8, cam: 'coin', phase: 'GOLD_COIN_TRAP'});
+raw.push({t0: V(RED(3)) - 1.0, t1: V(RED(3)) + 0.25, cam: 'mas', phase: 'FAKE_GREEN_TURN'}); vic(RL.D, 0.55, 0.7, 'FAKE_GREEN_LASER');
+raw.push({t0: V(GREENS[4][0]) - 0.2, t1: V(X.CRACK) - 0.1, cam: 'grp', ids: [RL.G, W, RL.F], phase: 'ZOOM_FINAL_THREE'}); raw.push({t0: V(X.CRACK) - 0.1, t1: V(X.FT) + 0.9, cam: 'ice', phase: 'ICE_CRACK_FALL'});
+raw.push({t0: V(X.FT) + 0.9, t1: V(tw) - 0.6, cam: 'duel', phase: 'DUEL_SPRINT'});
+raw.push({t0: V(tw) - 0.6, t1: V(X.DIVE) + 0.05, cam: 'finish', phase: 'FINISH_LINE_SLOWMO'}); raw.push({t0: V(X.DIVE) + 0.05, t1: V(fo(RL.G)) + 0.7, cam: 'dive', phase: 'CHAMPION_DIVE_LASER'}); raw.push({t0: END - 0.4, t1: TOTAL, cam: 'win', phase: 'VICTORY'});
+raw.sort((a, b) => a.t0 - b.t0); for (let k = 1; k < raw.length; k++) { const p = raw[k - 1], c = raw[k]; if (c.t0 < p.t1) { if (c.t0 - p.t0 >= 0.6) p.t1 = c.t0; else c.t0 = p.t1; } } for (let k = raw.length - 1; k >= 0; k--) if (raw[k].t1 - raw[k].t0 < 0.3) raw.splice(k, 1);
+for (let k = 1; k < raw.length; k++) if (raw[k].t0 - raw[k - 1].t1 > 0 && raw[k].t0 - raw[k - 1].t1 < 0.5) raw[k - 1].t1 = raw[k].t0;
+const shots = buildShots(raw, TOTAL, v => TM.slowAt(simT(Math.max(0, Math.min(v, END))))).map(s => ({...s, phase: s.t0 >= TOTAL - 0.5 ? 'LOOP_CUT' : s.phase}));
+const camShot = v => shots.find(s => v >= s.t0 && v < s.t1) || shots.at(-1);
+console.log('SH', JSON.stringify(shots.map(q => [q.cam, +q.t0.toFixed(2), +q.t1.toFixed(2)])));
+window.META = finalizeMeta({FPS, NF, TOTAL, END, E, extra: {outs: falls.map(f => [f.i + 1, +V(f.t).toFixed(1)]), seed: SEED, n: N, game: 'rg', title: 'FEU ROUGE, FEU VERT', winner: W + 1, champion: CHAMP + 1, roles: RL, counterLabel: 'EN VIE', shots, musicGaps: [],
+  streak: [[0, STREAK, CHAMP + 1], [V(fo(CHAMP)), 0, CHAMP + 1], [END - 0.5, 1, W + 1]], music: {bpm: 136, roots: [52, 48, 45, 50], minor: true, intense: V(RED(2))}}});
+console.log('EV', JSON.stringify(falls.map(f => [f.i + 1, +V(f.t).toFixed(1)])), 'tw', V(tw).toFixed(1), 'END', END.toFixed(1), JSON.stringify(RL));
+// ---------- rendu ----------
+window.NF = NF;
+const ptOf = (i, ts) => { const p = evalTrack(S.tracks[i], ts); return V3(p.x, p.y, p.z); };
+window.renderFrame = i => {
+  const tv = i / FPS, ts = tsOf(Math.min(tv, TOTAL)); const shot = camShot(tv); std.update(tv);
+  avs.forEach((a, k) => { const p = evalTrack(S.tracks[k], ts); const o = poseOf(p, tv, k); if (p.kind === 'pick') { o.rx = 1.0; o.aLx = -1.5; o.aRx = -1.5; o.aLz = 0; o.aRz = 0; o.y -= 0.25; } else if (p.kind === 'dance') { const q = Math.sin(tv * 14); o.aLz = -2.4 + 0.5 * q; o.aRz = 2.4 + 0.5 * q; o.rz = 0.25 * q; o.lL = 0.4 * q; o.lR = -0.4 * q; } else if (p.kind === 'dive') { o.rx = 1.25; o.aLx = -2.9; o.aRx = -2.9; o.lL = 0.3; o.lR = 0.3; } o.x = p.x; o.y = p.y + TORSO; o.z = p.z; o.vis = o.y > PIT - 0.4; applyPose(a, o); a.group.visible = o.vis; a.tag.visible = o.vis && p.kind !== 'fall'; a.tag.position.set(p.x, o.y + 1.15, p.z); });
+  const g0 = avs[CHAMP].group.position; CH.update({x: g0.x, y: g0.y, z: g0.z}, tv, avs[CHAMP].group.visible && g0.y > -4, 0.04); fx.update(ts);
+  ST.M.group.rotation.y = mascotAngle(ts); const green = lampGreen(ts) && ts >= GREENS[0][0] - 0.1; const col = green ? 0x33ff66 : 0xff2030; lampMat.color.setHex(col); lampLight.color.setHex(col); posts.forEach(p => p.material.color.setHex(col)); edgeMats.forEach(m => m.color.setHex(green ? 0x33ff88 : 0xff3355));
+  { const vis = ts >= X.COIN && ts < X.ET; coin.visible = vis; coinL.visible = vis; const drop = Math.min(1, (ts - X.COIN) / 0.3); coin.position.set(COINP[0], lerp(3, COINP[1], drop * drop) + 0.08 * Math.sin(tv * 5), COINP[2]); coin.rotation.z = tv * 4; coinL.position.set(COINP[0], 1.6, COINP[2]); }
+  { const u = Math.min(1, Math.max(0, (ts - X.CRACK) / (X.FT - X.CRACK))); crack.visible = ts >= X.CRACK; crack.scale.setScalar(0.35 + 0.75 * u + (ts > X.FT ? 0.15 : 0)); crack.material.opacity = ts > X.FT + 2.5 ? 0 : 0.95; hole.visible = ts >= X.FT - 0.03; }
+  // laser
+  let lz = null; for (const f of LZ) { const d = ts - (f.t - 0.15); if (d >= 0 && d < 0.4) lz = f; } beam.visible = !!lz; if (lz) { const a = V3(0, 11, ZM + 3), b = ptOf(lz.i, lz.t - 0.01).add(V3(0, 1.1, 0)), m = a.clone().add(b).multiplyScalar(0.5); beam.position.copy(m); beam.scale.set(1, a.distanceTo(b), 1); beam.quaternion.setFromUnitVectors(V3(0, 1, 0), b.clone().sub(a).normalize()); beam.material.color.setHex(0xff2030); }
+  const alivePts = () => avs.map((a, k) => k).filter(k => !falls.find(f => f.i === k && ts >= f.t - 0.05)).map(k => ptOf(k, ts));
+  const meanZ = () => { const p = alivePts(); return p.reduce((s, q) => s + q.z, 0) / Math.max(1, p.length); }; const leadZ = () => Math.min(...alivePts().map(p => p.z));
+  const shake = shakeAt(ts, falls.map(f => f.t), 0.35, 0.6);
+  const cams = {
+    hook: v => { const k = smooth(v / HOOK); return {pos: V3(lerp(5, 0, k), lerp(7, 9, k), lerp(34, 32, k)), look: V3(0, 7, -14)}; },
+    champ: v => { const p = ptOf(CHAMP, ts), k = smooth((v - HOOK) / 1.4); return {pos: V3(p.x + 2.4 - 2.6 * k, p.y + 2.4, p.z - 6.2), look: V3(p.x, p.y + 1.2, p.z)}; },
+    wide: v => { const z = meanZ(); return {pos: V3(0, 8, z + 15), look: V3(0, 2.5, z - 12)}; },
+    mas: v => { const k = smooth((v - shot.t0) / (shot.t1 - shot.t0)); return {pos: V3(lerp(-4, 4, k), 9, ZM + 30), look: V3(0, 9, ZM)}; },
+    vic: (v, s) => { const p = ptOf(s.i, Math.min(ts, fo(s.i))), side = p.x < 0 ? -1 : 1; return {pos: V3(Math.max(-3, Math.min(3, p.x + side * 2.5)), 2.2, p.z - 7.5), look: V3(p.x, 1.5, p.z + 1)}; },
+    grp: (v, s) => { const pts = s.ids.filter(k => !falls.find(f => f.i === k && ts >= f.t)).map(k => ptOf(k, ts)); return groupCam(pts.length ? pts : [ptOf(W, ts)], V3(0, 0, -1), 1.0, 5.2); },
+    skate: (v, s) => { const p = ptOf(s.i, Math.min(ts, fo(s.i))); return {pos: V3(p.x + 3.2, 1.3, p.z - 6.0), look: V3(p.x, 0.9, p.z + 0.5)}; },
+    coin: v => { const p = ptOf(RL.E, Math.min(ts, X.ET)); return {pos: V3(p.x + 2.6, 1.6, p.z - 5.2), look: V3((p.x + COINP[0]) / 2, 0.9, (p.z + COINP[2]) / 2)}; },
+    ice: v => { const k = smooth((v - shot.t0) / (shot.t1 - shot.t0)); return {pos: V3(FI.wx + 2.6, lerp(5.5, 4.2, k), FI.wz - 6.0), look: V3(FI.wx, 0.2, FI.wz + 0.5)}; },
+    dive: v => { const p = ptOf(RL.G, Math.min(ts, fo(RL.G) + 0.15)); return {pos: V3(p.x - 4.2, 1.9, Math.max(p.z + 4.8, -24.5)), look: V3(p.x, p.y + 1.1, p.z - 1.2)}; },
+    front: v => { const z = leadZ(); return {pos: V3(0, 3.4, z - 9), look: V3(0, 2.0, z + 8)}; },
+    side: v => { const z = meanZ(); return {pos: V3(14, 3.4, z + 1), look: V3(0, 1.6, z - 1)}; },
+    duel: v => { const a = ptOf(W, ts), b = ptOf(CHAMP, ts), m = a.clone().add(b).multiplyScalar(0.5); return {pos: V3(m.x + 7, 2.2, m.z + 1.5), look: V3(m.x, 1.3, m.z - 2)}; },
+    finish: v => { const a = ptOf(W, ts); return {pos: V3(3.2, 1.6, ZF + 6.5 - Math.max(0, ts - tw) * 1.2), look: V3(a.x * 0.4, 1.2, ZF - 1)}; },
+    win: v => { const k = smooth((v - shot.t0) / 0.8), a = ptOf(W, ts); return {pos: V3(lerp(3, 0.5, k), lerp(4, 2.3, k), ZF + lerp(8, 4.6, k)), look: V3(a.x, a.y + 1.5, a.z)}; }};
+  const cc = director(shots, cams)(tv); cc.pos.x += Math.sin(tv * 90) * shake * 0.14; cc.pos.y += Math.cos(tv * 77) * shake * 0.14;
+  ST.update(tv, E.reactions, END); ST.M.group.rotation.y = mascotAngle(ts); cam.fov = ['vic', 'grp', 'finish', 'skate', 'coin', 'ice', 'dive'].includes(shot.cam) ? 50 : 58; cam.updateProjectionMatrix(); cam.position.copy(cc.pos); cam.lookAt(cc.look); CH.fit(cam); fitTags(avs, cam, 0.5);
+  grade.uniforms.warm.value = -0.2; window.CAMPOS = [shot.cam, cam.position.toArray().map(v => +v.toFixed(1))]; return grab(tv);
+};
+window.READY = true;
+</script></body></html>

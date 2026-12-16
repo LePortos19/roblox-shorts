@@ -1,0 +1,129 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#000">
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+// « La Course contre les Dominos » : une vague de dominos géants accélère derrière 8 coureurs, le dernier debout saute sur le podium.
+import {THREE, world, Episode, num, shakeAt, groupCam, finalizeMeta, FPS, HOOK, TAIL, buildShots, stagePodium, loadGLB, lerp, smooth, Bursts, timeMap2, director, evalTrack, poseOf, applyPose, fitTags, SC, TORSO, SHIRTS} from './core16.js';
+import {build, N, PIT, HALF, Z_START, ZR0, DZ, NR, PODZ, PODY, DOM_H, rowT, rowZ, frontZ, T0} from './domino_sim.js';
+const QS = new URLSearchParams(location.search), CHAMP = +(QS.get('champ') ?? 7), SEED = +(QS.get('data') || 3), STREAK = +(QS.get('streak') ?? 1);
+const S = build(SEED, CHAMP), W = CHAMP, RL = S.roles, id1 = i => `#${i + 1}`; const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const falls = S.falls.slice().sort((a, b) => a.t - b.t), jmp = S.jump, tw = S.info[W].tw, ENDS = tw + 1.1;
+const tOut = i => S.falls.find(f => f.i === i).t;
+const SF = (() => { const tr = S.tracks[RL.E], k0 = tr.find(q => q.kind === 'surf'); const tc = k0.t, sx = k0.x < 0 ? -1 : 1; let r = 0, b = 1e9; for (let q = 0; q < NR; q++) { const d = Math.abs(rowT[q] - (tc + 0.05)); if (d < b) { b = d; r = q; } }
+  const zd = rowZ[r] + (sx > 0 ? DZ / 2 : 0), tl = rowT[r] + 0.9, tOff = tl + 0.4; return {tc, sx, r, zd, tl, tOff, x0: k0.x, z0: k0.z}; })();
+const GR = S.info[RL.G].grab, SURF1 = SF.tOff, PUSH = 7.45;
+const slowWins = [{s0: tOut(RL.A) - 0.3, s1: tOut(RL.A) + 0.6, slow: 0.5}, {s0: PUSH - 0.1, s1: PUSH + 0.5, slow: 0.5}, {s0: jmp.t0 - 0.15, s1: tOut(RL.D) + 0.35, slow: 0.6}, {s0: GR[0] - 0.1, s1: GR[1] + 0.1, slow: 0.55}, {s0: tw - 0.3, s1: ENDS, slow: 0.55}];
+const TM = timeMap2(slowWins), {vidT: V, simT} = TM, END = V(ENDS), TOTAL = END + TAIL, NF = Math.round(TOTAL * FPS);
+const tsOf = v => v < END ? simT(Math.max(0, v)) : ENDS;
+// ---------- monde ----------
+const Wd = await world({floorY: PIT, accent: 0xff2bd6, accent2: 0x00e5ff, key: [-6, 26, 30], seed: 77, champ: CHAMP, mascot: [-9, 8.5, 33], mascotS: 1.7, mascotY: 8.5, });
+const {scene, cam, grab, grade, std, L, avs, CH, ST} = Wd; ST.M.group.rotation.y = 0.75; L.key.target.position.set(0, 0, 10);
+const RUN_Z0 = 44, RUN_Z1 = PODZ + 3.2;
+const track = new THREE.Mesh(new THREE.BoxGeometry(HALF * 2 + 0.8, 2, RUN_Z0 - RUN_Z1), new THREE.MeshStandardMaterial({color: 0x2c3260, roughness: 0.55, metalness: 0.3})); track.position.set(0, -1, (RUN_Z0 + RUN_Z1) / 2); track.receiveShadow = true; scene.add(track);
+for (const sx of [-1, 1]) { const e = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.14, RUN_Z0 - RUN_Z1), new THREE.MeshBasicMaterial({color: sx > 0 ? 0x00e5ff : 0xff2bd6, toneMapped: false})); e.position.set(sx * (HALF + 0.45), 0.02, (RUN_Z0 + RUN_Z1) / 2); scene.add(e); }
+for (let k = 0; k < 9; k++) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, RUN_Z0 - RUN_Z1), new THREE.MeshBasicMaterial({color: 0x6a74c0})); l.position.set(-HALF + (k + 0.5) * (HALF * 2 / 8) * 1.0 - 0.0, 0.01, (RUN_Z0 + RUN_Z1) / 2); scene.add(l); }
+const sl = new THREE.Mesh(new THREE.BoxGeometry(HALF * 2, 0.03, 0.5), new THREE.MeshBasicMaterial({color: 0xffffff})); sl.position.set(0, 0.03, Z_START + 1.5); scene.add(sl);
+stagePodium(scene, 0, PODY, PODZ - 0.8, 3.4); const trophy = await loadGLB('assets/trophy.glb'); trophy.scale.setScalar(1.15); trophy.position.set(-1.6, PODY, PODZ - 1.6); scene.add(trophy);
+// dominos : instances
+const rowsUsed = []; for (let r = 0; r < NR; r++) if (rowZ[r] > RUN_Z1 + 0.5) rowsUsed.push(r);
+const DWID = 1.7, DTH = 0.7; const tex = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 256); g.fillStyle = '#10102a'; g.fillRect(8, 124, 112, 8);
+  for (const [x, y] of [[36, 50], [92, 50], [64, 78], [36, 206], [92, 206], [64, 178], [36, 100], [92, 100]]) { g.beginPath(); g.arc(x, y, 11, 0, 7); g.fill(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const dom = new THREE.InstancedMesh(new THREE.BoxGeometry(DTH, DOM_H, DWID), new THREE.MeshStandardMaterial({map: tex, roughness: 0.6, metalness: 0.0}), rowsUsed.length * 2); dom.castShadow = dom.receiveShadow = true; dom.frustumCulled = false; scene.add(dom);
+const PAL = [0xff3355, 0xff9a1f, 0xffd21f, 0x35e07a, 0x2fc4ff, 0x8a5cff, 0xff5fc8]; { let n = 0; rowsUsed.forEach((r, ri) => { for (let c = 0; c < 2; c++) dom.setColorAt(n++, new THREE.Color(PAL[(r + c * 3) % PAL.length]).multiplyScalar(0.55)); }); dom.instanceColor.needsUpdate = true; }
+const mtx = new THREE.Matrix4(), qq = new THREE.Quaternion(), ee = new THREE.Euler(), pv = new THREE.Vector3(), oneS = new THREE.Vector3(1, 1, 1), off = new THREE.Vector3();
+const domTh = (r, ts) => { const u = (ts - rowT[r]) / 0.9; if (u <= 0) return 0; return u < 1 ? (Math.PI / 2 - 0.01) * Math.sin(u * Math.PI / 2) ** 2.2 : (Math.PI / 2 - 0.01) - 0.06 * Math.max(0, Math.sin((u - 1) * 9)) * Math.exp(-(u - 1) * 5); };
+// surf : le joueur E grimpe sur un domino qui bascule vers la piste, glisse jusqu'à la pointe puis est éjecté dans le vide
+const facePt = (d, th) => ({x: SF.sx * HALF + SF.sx * (0.7 * Math.cos(th) - d * Math.sin(th)), y: 0.7 * Math.sin(th) + d * Math.cos(th)});
+function surfPos(ts) { if (ts < SF.tc) return null; const th = domTh(SF.r, ts);
+  if (ts < SF.tc + 0.3) { const u = (ts - SF.tc) / 0.3, f = facePt(2.0, th); return {x: lerp(SF.x0, f.x, u), y: lerp(0, f.y, u) + 1.2 * Math.sin(u * Math.PI), z: lerp(SF.z0, SF.zd, u), ry: Math.PI, kind: 'jump'}; }
+  if (ts < SF.tl) { const u = (ts - SF.tc - 0.3) / (SF.tl - SF.tc - 0.3), f = facePt(lerp(2.0, 4.6, u), th); return {x: f.x, y: f.y, z: SF.zd, ry: Math.PI - SF.sx * 0.9, kind: 'surf'}; }
+  if (ts < SF.tOff) { const u = (ts - SF.tl) / (SF.tOff - SF.tl), f = facePt(lerp(4.6, 7.2, u * u), th); return {x: f.x, y: f.y, z: SF.zd - 0.6 * u, ry: Math.PI - SF.sx * 1.4, kind: 'slide'}; }
+  const f = facePt(7.2, Math.PI / 2 - 0.01), dt = ts - SF.tOff; return {x: f.x - SF.sx * 7.5 * dt, y: f.y + 3.5 * dt - 7 * dt * dt, z: SF.zd - 0.6 - 2 * dt, ry: Math.PI - SF.sx * 1.4, kind: 'fall'}; }
+function updateDominos(ts) { let n = 0; for (const r of rowsUsed) { const th = domTh(r, ts);
+    for (const sx of [-1, 1]) { const rest = th; ee.set(0, 0, sx * rest); qq.setFromEuler(ee); off.set(sx * DTH / 2, DOM_H / 2, 0).applyQuaternion(qq); pv.set(sx * HALF, 0.0, rowZ[r] + (sx > 0 ? DZ / 2 : 0)).add(off); mtx.compose(pv, qq, oneS); dom.setMatrixAt(n++, mtx); } } dom.instanceMatrix.needsUpdate = true; }
+// particules
+const fx = new Bursts(scene, 9000); let sd = 1; const RB = ['#ff3355', '#ffcc00', '#33dd66', '#33aaff', '#aa66ff', '#ff66cc', '#ffffff'];
+for (const r of rowsUsed) if (r % 2 === 0) fx.add({t0: rowT[r] + 0.6, pos: [(r % 3 - 1) * 2.5, 0.3, rowZ[r]], n: 26, speed: 2.5, up: 0.8, cone: 0.9, colors: ['#ffffff', '#c8c0ff'], glow: 0.5, life: 0.9, size: 0.25, gravity: 1.5, seed: 100 + r, shrink: true});
+for (const f of falls) { fx.add({t0: f.t, pos: [f.wx, 1.0, f.wz], n: 90, speed: 6, up: 1, colors: ['#ffffff', '#ffd040', '#ff2bd6'], glow: 1.6, life: 0.7, size: 0.16, gravity: 5, seed: sd++, shrink: true}); }
+for (let k = 0; k < 80; k++) fx.add({t0: k * 0.35, pos: [-18 + (k * 3.7) % 36, PIT + 1, 20 - (k * 9.3) % 90], n: 4, speed: 1.0, up: 1.6, cone: 0.3, colors: ['#00e5ff', '#ff2bd6'], glow: 2.2, life: 3, size: 0.09, gravity: -1.8, seed: 500 + k, shrink: true, drag: 0.3});
+for (let k = 0; k < 8; k++) fx.add({t0: ENDS - 0.8 + k * 0.1, pos: [-3 + 6 * (k % 4) / 3, PODY + 6, PODZ - 0.8], n: 90, speed: 3.5, up: -0.2, colors: RB, glow: 1.1, life: 3, size: 0.1, gravity: 3, seed: 900 + k, drag: 2});
+// ---------- scénario ----------
+const E = Episode(); E.counter.push([0, `${N}/${N}`]);
+E.say(0.1, 'Cours ! La vague arrive !'); E.ban(0, HOOK, 'COURS ! LA VAGUE ARRIVE !', 'hook');
+E.say(1.55, `Le ${num(W + 1)} remet son titre !`); E.ban(HOOK, 1.4, `${id1(W)} REMET SON TITRE EN JEU`, 'champ');
+E.say(V(T0) + 0.1, 'Les dominos tombent !'); E.fx(0, 'whoosh_intro'); for (const d of [1.2, 0.6, 0.3]) E.fx(HOOK - d, 'countdown_beep'); E.fx(HOOK, 'countdown_beep', {hi: true});
+const A = tOut(RL.A), B = tOut(RL.B), C = tOut(RL.C), Dd = tOut(RL.D), Ee = tOut(RL.E), Ff = tOut(RL.F), Gg = tOut(RL.G);
+E.say(V(A) - 0.2, `Le ${num(RL.A + 1)} finit en crêpe !`); E.ban(V(A) + 0.05, 1.3, `${id1(RL.A)} APLATI EN CRÊPE !`, 'out'); E.fx(V(A) + 0.02, 'pop', {f: 140});
+E.say(V(PUSH) - 0.2, `Le ${num(RL.B + 1)} pousse le ${num(RL.C + 1)} !`); E.ban(V(PUSH), 1.4, `${id1(RL.B)} POUSSE LE ${id1(RL.C)} !`, 'grab'); E.fx(V(PUSH) + 0.1, 'whoosh_dodge');
+E.say(V(C) - 0.1, 'Catapulté !'); E.ban(V(C) + 0.05, 1.2, `${id1(RL.C)} CATAPULTÉ !`, 'out');
+E.say(V(B) - 1.2, 'Il rigole trop tôt !'); E.ban(V(B) - 0.9, 0.9, `${id1(RL.B)} SE MOQUE…`, 'chaos'); E.ban(V(B) + 0.05, 1.2, `${id1(RL.B)} PRIS EN SANDWICH !`, 'out'); E.fx(V(B) + 0.05, 'pop', {f: 500});
+E.say(V(Ee) - 0.1, `Le ${num(RL.E + 1)} surfe sur un domino !`); E.ban(V(Ee) + 0.05, 1.6, `${id1(RL.E)} SURFE SUR UN DOMINO !`, 'dodge'); E.ban(V(SURF1) - 0.1, 1.1, `… ET GLISSE DANS LE VIDE !`, 'out');
+E.say(V(jmp.t0) - 0.1, `Le ${num(RL.D + 1)} saute par-dessus !`); E.ban(V(jmp.t0) - 0.1, 1.4, `${id1(RL.D)} SAUTE PAR-DESSUS !`, 'dodge');
+E.say(V(15.55) + 0.05, 'Il nargue la vague !'); E.ban(V(15.55), 1.2, `${id1(RL.D)} NARGUE LA VAGUE…`, 'chaos'); E.ban(V(Dd) + 0.05, 1.1, `… FAUCHÉ !`, 'out');
+E.say(V(Ff) - 0.1, `Le ${num(RL.F + 1)} est enseveli !`); E.ban(V(Ff) + 0.05, 1.3, `${id1(RL.F)} ENSEVELI !`, 'out'); E.fx(V(Ff) + 0.05, 'explosion_heavy');
+E.say(V(GR[0]) - 0.1, `Le ${num(RL.G + 1)} s'accroche au ${num(W + 1)} !`); E.ban(V(GR[0]), 1.4, `${id1(RL.G)} S'ACCROCHE À LA JAMBE DU ${id1(W)} !`, 'grab'); E.ban(V(GR[1]), 1.0, `${id1(W)} SE DÉGAGE !`, 'dodge'); E.fx(V(GR[1]) - 0.15, 'pop', {f: 260});
+E.ban(V(Gg) + 0.05, 1.1, `${id1(RL.G)} BALAYÉ !`, 'out'); E.say(V(Gg) - 0.1, 'Balayé !');
+E.say(V(tw) - 1.0, `Le ${num(W + 1)} saute !`); E.ban(V(tw) - 0.5, 1.4, `${id1(W)} SAUTE VERS LE PODIUM !`, 'duel');
+E.say(END - 1.9, `Le ${num(W + 1)} gagne ! Abonne-toi pour jouer !`); E.ban(END - 0.45, 1.05, `LE ${id1(W)} GAGNE !`, 'win');
+E.fx(END - 0.3, 'fanfare'); for (const f of falls) { E.fx(V(f.t), 'bell'); if (f.end !== 'flat' && f.end !== 'squeeze') E.fx(V(f.t) + 0.05, 'fall'); E.flashes.push(V(f.t)); E.fx(V(f.t), 'camera_shake'); }
+E.fx(V(jmp.t0), 'crowd_gasp'); E.fx(V(jmp.t0) - 0.2, 'heartbeat_slowmo', {until: V(jmp.t1)}); E.fx(V(tw), 'whoosh_dodge'); E.fx(V(GR[0]), 'crowd_gasp');
+for (let q = 0; q < 10; q++) E.fx(END - 5 + q * 0.5, 'countdown_beep', {hi: q > 6}); for (let r = 0; r < rowsUsed.length; r += 2) E.fx(V(rowT[rowsUsed[r]] + 0.7), 'camera_shake');
+{ let k = 0; for (const f of falls) { k++; E.counter.push([V(f.t) + 0.25, `${N - k}/${N}`]); } }
+for (const f of falls) E.reactions.push({t: V(f.t) - 0.2, mode: 'laugh', dur: 1.1}); E.reactions.push({t: V(tw), mode: 'gloup', dur: 1.2}); E.reactions.sort((a, b) => a.t - b.t);
+// plans : v = temps vidéo
+const raw = [{t0: 0, t1: HOOK, cam: 'hook', phase: 'HOOK_WIDE'}, {t0: HOOK, t1: 4.0, cam: 'champ', phase: 'HOOK_CHAMPION'}];
+const fo = i => falls.find(f => f.i === i); const vic = (i, a, b, ph) => raw.push({t0: V(fo(i).t) - a, t1: V(fo(i).t) + b, cam: 'vic', i, phase: ph});
+vic(RL.A, 1.0, 1.3, 'PANCAKE_FLATTEN'); raw.push({t0: V(PUSH) - 0.4, t1: V(PUSH) + 1.1, cam: 'push', phase: 'BETRAYAL_PUSH'}); vic(RL.C, 0.9, 1.2, 'CATAPULT');
+vic(RL.B, 1.2, 1.0, 'SANDWICH_SQUEEZE'); raw.push({t0: V(Ee) - 0.9, t1: V(SURF1) + 0.8, cam: 'surf', i: RL.E, phase: 'DOMINO_SURF'});
+raw.push({t0: V(jmp.t0) - 0.5, t1: V(Dd) + 0.9, cam: 'jump', i: RL.D, phase: 'JUMP_THEN_TAUNT'});
+vic(RL.F, 1.1, 1.0, 'BURIED'); raw.push({t0: V(GR[0]) - 0.4, t1: V(Gg) + 0.8, cam: 'grab', phase: 'LEG_GRAB_DUEL'});
+raw.push({t0: V(Gg) + 0.8, t1: V(tw) - 0.9, cam: 'front', phase: 'LAST_RUNNER'});
+raw.push({t0: V(tw) - 0.9, t1: V(tw) + 1.0, cam: 'chase', i: W, phase: 'FINAL_JUMP_CHASE'}); raw.push({t0: END - 0.2, t1: TOTAL, cam: 'win', phase: 'VICTORY'});
+raw.sort((a, b) => a.t0 - b.t0); for (let k = 1; k < raw.length; k++) { const p = raw[k - 1], c = raw[k]; if (c.t0 < p.t1) { if (c.t0 - p.t0 >= 0.6) p.t1 = c.t0; else c.t0 = p.t1; } }
+for (let k = raw.length - 1; k >= 0; k--) if (raw[k].t1 - raw[k].t0 < 0.3) raw.splice(k, 1);
+const shots = buildShots(raw, TOTAL, v => TM.slowAt(simT(Math.max(0, Math.min(v, END))))).map(s => ({...s, phase: s.t0 >= TOTAL - 0.5 ? 'LOOP_CUT' : s.phase}));
+const camShot = v => shots.find(s => v >= s.t0 && v < s.t1) || shots.at(-1);
+window.META = finalizeMeta({FPS, NF, TOTAL, END, E, extra: {outs: falls.map(f => [f.i + 1, +V(f.t).toFixed(1)]), seed: SEED, n: N, game: 'domino', title: 'LA COURSE CONTRE LES DOMINOS', winner: W + 1, champion: CHAMP + 1, roles: RL, counterLabel: 'EN VIE', shots, musicGaps: [],
+  streak: [[0, STREAK, CHAMP + 1], [END - 0.5, STREAK + 1, W + 1]], music: {bpm: 140, roots: [45, 48, 43, 50], minor: true, intense: V(Ee)}}});
+// ---------- rendu ----------
+window.NF = NF;
+const evalP = (id, ts) => { if (id === RL.E) { const q = surfPos(ts); if (q) return q; } return evalTrack(S.tracks[id], ts); };
+const ptOf = (id, ts) => { const p = evalP(id, ts); return V3(p.x, p.y, p.z); };
+window.renderFrame = i => {
+  const tv = i / FPS, ts = tsOf(Math.min(tv, TOTAL)); const shot = camShot(tv);
+  std.update(tv); updateDominos(ts); { const ap = avs.map((a, k) => ptOf(k, ts)).filter((p, k) => !S.falls.find(f => f.i === k && ts >= f.t)); const zc = ap.length ? ap.reduce((s, p) => s + p.z, 0) / ap.length : PODZ; L.key.position.set(-6, 26, zc + 22); L.key.target.position.set(0, 0, zc - 2); L.key.target.updateMatrixWorld(); L.a.position.set(11, 7, zc - 8); L.b.position.set(-11, 7, zc - 8); }
+  avs.forEach((a, k) => { const p = evalP(k, ts); const kd = p.kind; const pk = kd === 'surf' ? 'skate' : (kd === 'kick' ? 'run' : kd); const o = poseOf({...p, kind: pk}, tv, k); o.x = p.x; o.y = p.y + TORSO; o.z = p.z;
+    a.group.scale.setScalar(SC);
+    if (kd === 'grab') { o.rx = 1.45; o.y = 0.42; o.aLx = -2.9; o.aRx = -2.9; o.aLz = -0.2; o.aRz = 0.2; o.lL = 0.3 * Math.sin(tv * 20); o.lR = -o.lL; }
+    if (kd === 'kick') { o.lR = 1.3 + 0.3 * Math.sin(tv * 25); o.rx = 0.35; }
+    if (kd === 'push') { o.rx = 0.5; o.aLx = -1.55; o.aRx = -1.55; o.ry = p.key.ry; }
+    if (kd === 'flat') { const u = Math.min(1, p.dt / 0.12); a.group.scale.set(SC * (1 + 0.8 * u), SC * (1 - 0.88 * u), SC * (1 + 0.8 * u)); o.y = TORSO * (1 - 0.88 * u) + 0.02; o.aLz = -1.4; o.aRz = 1.4; o.lL = 0.5; o.lR = -0.5; }
+    if (kd === 'squeeze') { const u = Math.min(1, p.dt / 0.12); a.group.scale.set(SC * (1 - 0.78 * u), SC * (1 + 0.2 * u), SC * (1 + 0.15 * u)); o.rz = 0.05 * Math.sin(tv * 30); o.aLz = -0.05; o.aRz = 0.05; }
+    o.vis = o.y > PIT - 0.4 && !(kd === 'hang' && p.y < -2.3); applyPose(a, o); a.group.visible = o.vis; a.tag.visible = o.vis && !['fall', 'flat', 'squeeze', 'hang'].includes(kd); a.tag.position.set(p.x, o.y + 1.15, p.z); });
+  const g0 = avs[CHAMP].group.position; CH.update({x: g0.x, y: g0.y, z: g0.z}, tv, avs[CHAMP].group.visible && g0.y > -4, 0.04); fx.update(ts);
+  let shake = shakeAt(ts, falls.map(f => f.t), 0.35, 0.5); { const fz = frontZ(ts); const lead = Math.min(...avs.map((a, k) => S.falls.find(f => f.i === k && ts > f.t) ? 1e9 : evalTrack(S.tracks[k], ts).z)); if (fz > lead - 12) shake = Math.max(shake, 0.12 * smooth(Math.min(1, ts / 6))); }
+  const alivePts = () => avs.map((a, k) => k).filter(k => !S.falls.find(f => f.i === k && ts >= f.t - 0.05)).map(k => ptOf(k, ts));
+  const meanZ = () => { const p = alivePts(); return p.reduce((s, q) => s + q.z, 0) / Math.max(1, p.length); };
+  const leadZ = () => Math.min(...alivePts().map(p => p.z));
+  const cams = {
+    hook: v => { const k = smooth(v / HOOK); return {pos: V3(lerp(6, 3, k), lerp(11, 9, k), lerp(44, 38, k)), look: V3(-1, 1.8, 20)}; },
+    champ: v => { const p = ptOf(W, ts), k = smooth((v - HOOK) / 1.4); return {pos: V3(p.x - 1.6 + 2.4 * k, p.y + 2.2, p.z - 5.4 - 2 * k), look: V3(p.x, p.y + 1.2, p.z)}; },
+    wide: v => { const z = meanZ(); return {pos: V3(0, 8.5, z + 16), look: V3(0, 1.2, z - 9)}; },
+    front: v => { const z = leadZ(); return {pos: V3(0, 4.2, z - 11), look: V3(0, 2.2, z + 12)}; },
+    side: v => { const z = meanZ(); return {pos: V3(13, 11.5, z - 1), look: V3(0, 1.5, z - 3)}; },
+    vic: (v, s) => { const p = ptOf(s.i, Math.min(ts, tOut(s.i) + 0.0)), side = p.x < 0 ? -1 : 1; return {pos: V3(Math.max(-2.2, Math.min(2.2, p.x * 0.5 + side * 1.2)), 2.0, p.z - 6.8), look: V3(p.x, 1.5, p.z + 1.2)}; },
+    grp: (v, s) => { const pts = s.ids.filter(k => !S.falls.find(f => f.i === k && ts >= f.t)).map(k => ptOf(k, ts)); const c = groupCam(pts.length ? pts : [ptOf(W, ts)], V3(0, 0, -1), 0.9, 4.4); return c; },
+    jump: (v, s) => { const p = ptOf(s.i, Math.min(ts, Dd - 0.01)); return {pos: V3(-2.6, 4.6 + Math.max(0, p.y) * 0.3, p.z - 8.5), look: V3(p.x, p.y + 1.0, p.z + 1.5)}; },
+    duel: v => { const a = ptOf(W, ts), b = ptOf(RL.G, ts), m = a.clone().add(b).multiplyScalar(0.5), ang = 0.7 + (v - shot.t0) * 0.5; return {pos: V3(m.x + Math.sin(ang) * 8, 2.4, m.z - Math.cos(ang) * 8), look: V3(m.x, 1.3, m.z)}; },
+    chase: (v, s) => { const p = ptOf(s.i, ts); return {pos: V3(p.x - 4.2, p.y + 2.0, p.z + 8.5 - Math.max(0, ts - tw) * 3), look: V3(p.x, p.y + 0.8, p.z - 3)}; },
+    push: v => { const a = ptOf(RL.B, ts), b = ptOf(RL.C, Math.min(ts, C - 0.01)), m = a.clone().add(b).multiplyScalar(0.5); return {pos: V3(m.x + 3.0, 4.2, m.z - 10.5), look: V3(m.x, 1.2, m.z + 0.5)}; },
+    surf: (v, s) => { const p = ptOf(s.i, Math.min(ts, SF.tOff + 0.5)); return {pos: V3(SF.sx * 7.0, 12.0, p.z - 5.0), look: V3(p.x * 0.7, Math.max(p.y, 0.5) * 0.7, p.z + 0.5)}; },
+    grab: v => { const a = ptOf(W, Math.min(ts, tw - 0.1)), g = ptOf(RL.G, ts); const m = a.clone().add(g).multiplyScalar(0.5); return {pos: V3(m.x - 4.2, 2.0, m.z - 4.2), look: V3(m.x, 0.9, m.z + 0.3)}; },
+    win: v => { const k = smooth((v - END + 0.2) / 0.8); return {pos: V3(lerp(-3, 1.5, k), lerp(5, 2.6, k), PODZ + lerp(9, 5.2, k)), look: V3(0.6, PODY + 1.6, PODZ - 0.4)}; }};
+  const cc = director(shots, cams)(tv); cc.pos.x += Math.sin(tv * 90) * shake * 0.14; cc.pos.y += Math.cos(tv * 77) * shake * 0.14;
+  ST.update(tv, E.reactions, END); cam.fov = (shot.cam === 'vic' || shot.cam === 'grp' || shot.cam === 'jump') ? 50 : 58; cam.updateProjectionMatrix(); cam.position.copy(cc.pos); cam.lookAt(cc.look); CH.fit(cam); fitTags(avs, cam, 0.5);
+  grade.uniforms.warm.value = Math.sin(tv * 0.3) * 0.2; window.CAMPOS = [shot.cam, cam.position.toArray().map(v => +v.toFixed(1)), cc.look.toArray().map(v => +v.toFixed(1))]; return grab(tv);
+};
+window.READY = true;
+console.log('EV', JSON.stringify({outs: falls.map(f => [f.i + 1, +V(f.t).toFixed(2)]), jump: [+V(jmp.t0).toFixed(2), +V(jmp.t1).toFixed(2)], tw: +V(tw).toFixed(2), END: +END.toFixed(2), D: RL.D + 1}));
+console.log('seed', SEED, 'total', TOTAL.toFixed(1), 'nf', NF, 'win', W + 1, JSON.stringify(RL), 'shots', shots.length);
+</script></body></html>
