@@ -1,0 +1,119 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#000">
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+// « Le Tapis Roulant Infernal » : court contre le tapis, sinon c'est le broyeur de Maître Brique. Sept gags différents.
+import {THREE, runGame, V3, clamp, ss, mix, lerp, smooth, SHIRTS, PANTS} from './g17.js';
+import * as SIM from './tapis_sim.js';
+const {ZS, ZG, HALFW, FLOOR} = SIM;
+await runGame({
+  id: 'tapis', title: 'LE TAPIS ROULANT INFERNAL', champ: 0, w: 4, seed: 7, N: 8, trim: {grinder: 1.2}, fovDefault: 60, fov: {glove: 52, side: 52, bar: 52, win: 50, slot: 52, grinder: 54},
+  world: {floorY: FLOOR, accent: 0xff9a1a, accent2: 0x00e5ff, key: [-6, 30, 16], seed: 83, mascot: [0, 0, -17.5], mascotS: 2.3, mascotY: 3.2, bg: 0x070408, keyI: 140},
+  music: {bpm: 150, roots: [45, 41, 48, 43], minor: true, intense: 18}, warm: 0.15,
+  sim: (seed, W, CH) => SIM.build(seed, W, CH),
+  slowWins: S => [{s0: S.T.A - 0.15, s1: S.T.A + 0.35, slow: 0.7}, {s0: S.T.Dp - 0.2, s1: S.T.Dp + 0.5, slow: 0.5}, {s0: S.T.DUEL, s1: S.T.Gd + 0.2, slow: 0.75}],
+  async build({Wd, fx, S, V}) {
+    const {scene} = Wd, T = S.T; const M = o => new THREE.MeshStandardMaterial({roughness: 0.5, metalness: 0.4, ...o});
+    const cv = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
+    // ---- tapis ----
+    const bt = cv(512, 256, (g, w, h) => { g.fillStyle = '#26262f'; g.fillRect(0, 0, w, h); g.fillStyle = '#34343f'; g.fillRect(0, 0, w, 100); g.fillStyle = '#ffb02a'; for (let k = 0; k < 8; k++) { g.beginPath(); g.moveTo(k * 64 + 8, 130); g.lineTo(k * 64 + 32, 190); g.lineTo(k * 64 + 56, 130); g.lineTo(k * 64 + 44, 130); g.lineTo(k * 64 + 32, 160); g.lineTo(k * 64 + 20, 130); g.fill(); }
+      g.fillStyle = '#15151c'; g.fillRect(0, 236, w, 20); });
+    bt.repeat.set(1, 18);
+    const beltMat = M({map: bt, roughness: 0.6, metalness: 0.2}); const L = ZS - ZG;
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(HALFW * 2, 0.6, L), [M({color: 0x1c1c24}), M({color: 0x1c1c24}), beltMat, M({color: 0x101016}), M({color: 0x1c1c24}), M({color: 0x1c1c24})]); belt.position.set(0, -0.3, (ZS + ZG) / 2); belt.receiveShadow = true; scene.add(belt);
+    for (const sx of [-1, 1]) { const rail = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.3, L + 0.6), M({color: 0x1a1a26, metalness: 0.7})); rail.position.set(sx * (HALFW + 0.35), 0.35, (ZS + ZG) / 2); rail.castShadow = true; scene.add(rail);
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, L + 0.6), new THREE.MeshBasicMaterial({color: sx < 0 ? 0xff9a1a : 0x00e5ff, toneMapped: false})); strip.position.set(sx * (HALFW + 0.35), 1.02, (ZS + ZG) / 2); scene.add(strip); }
+    for (const z of [ZS + 0.3]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, HALFW * 2 + 0.2, 20), M({color: 0x30303c})); r.rotation.z = Math.PI / 2; r.position.set(0, -0.3, z); scene.add(r); }
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(HALFW * 2 + 1.6, 0.5, L), M({color: 0x0e0e14})); leg.position.set(0, -0.95, (ZS + ZG) / 2); scene.add(leg);
+    // ---- broyeur ----
+    const roll = []; const teethMat = M({color: 0x7a808e, metalness: 0.5, roughness: 0.5});
+    for (const [y, dir] of [[1.65, 1], [-1.35, -1]]) { const g = new THREE.Group(); const cyl = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, HALFW * 2 + 1.2, 32), M({color: 0x3a3a48, metalness: 0.85, roughness: 0.3})); cyl.rotation.z = Math.PI / 2; g.add(cyl);
+      for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2; for (let q = -4; q <= 4; q++) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.55, 0.35), teethMat); t.position.set(q * 1.3, Math.cos(a) * 1.7, Math.sin(a) * 1.7); t.rotation.x = -a; g.add(t); } }
+      g.position.set(0, y, ZG - 1.55); scene.add(g); roll.push({g, dir}); }
+    const hous = new THREE.Mesh(new THREE.BoxGeometry(HALFW * 2 + 1.8, 6.4, 1.6), M({color: 0x24202a})); hous.position.set(0, 1.7, ZG - 3.6); scene.add(hous);
+    for (let k = 0; k < 9; k++) { const hz = new THREE.Mesh(new THREE.BoxGeometry(0.8, 6.0, 0.1), new THREE.MeshBasicMaterial({color: k % 2 ? 0xffc21a : 0x111111})); hz.position.set(-5 + k * 1.25, 1.7, ZG - 2.78); hz.rotation.z = 0.4; scene.add(hz); }
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(12, 3.2 - FLOOR, 6), M({color: 0x15131c})); plinth.position.set(0, (3.2 + FLOOR) / 2, -17.5); scene.add(plinth);
+    const glow = new THREE.PointLight(0xff6a20, 30, 18, 1.8); glow.position.set(0, 1.5, ZG + 1.0); scene.add(glow);
+    // ---- tonneau ----
+    const barrelG = new THREE.Group(); { const wood = cv(128, 128, (g, w, h) => { g.fillStyle = '#9a6330'; g.fillRect(0, 0, w, h); g.strokeStyle = '#6e421c'; g.lineWidth = 4; for (let k = 0; k < 8; k++) { g.beginPath(); g.moveTo(k * 16, 0); g.lineTo(k * 16, h); g.stroke(); } });
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 1.5, 28), M({map: wood, roughness: 0.7, metalness: 0.05})); b.rotation.z = Math.PI / 2; barrelG.add(b); for (const x of [-0.5, 0.5]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.73, 0.05, 8, 28), M({color: 0x2c2c34, metalness: 0.8})); ring.rotation.y = Math.PI / 2; ring.position.x = x; barrelG.add(ring); } barrelG.visible = false; scene.add(barrelG); }
+    // ---- bouton TURBO ----
+    const btnG = new THREE.Group(); { const tx = cv(256, 256, (g, w, h) => { g.fillStyle = '#e01020'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = '900 60px Arial Black, Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TURBO', 128, 128); });
+      const d = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.95, 0.16, 32), [M({color: 0xffc21a}), M({map: tx, emissive: 0x801010, emissiveIntensity: 0.5}), M({color: 0xffc21a})]); btnG.add(d); btnG.visible = false; scene.add(btnG); }
+    // ---- fente ----
+    const slot = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.5), new THREE.MeshBasicMaterial({color: 0x010101})); slot.rotation.x = -Math.PI / 2; slot.visible = false; scene.add(slot);
+    const slotRim = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 1.9), new THREE.MeshBasicMaterial({color: 0xffc21a})); slotRim.rotation.x = -Math.PI / 2; slotRim.visible = false; scene.add(slotRim);
+    // ---- gant de boxe ----
+    const gloveG = new THREE.Group(); { const red = M({color: 0xe01a2a, roughness: 0.35}), wh = M({color: 0xf4f4f4});
+      const fist = new THREE.Mesh(new THREE.SphereGeometry(0.95, 24, 18), red); fist.scale.set(1.0, 0.9, 0.95); gloveG.add(fist); const th = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 12), red); th.position.set(0, 0.55, 0.5); gloveG.add(th);
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.7, 0.7, 20), wh); cuff.rotation.z = Math.PI / 2; cuff.position.x = 1.0; gloveG.add(cuff); gloveG.userData.cuff = cuff; scene.add(gloveG); }
+    const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 1, 14), M({color: 0xc8ccd6, metalness: 0.9})); piston.rotation.z = Math.PI / 2; scene.add(piston);
+    // ---- barre électrifiée ----
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, HALFW * 2 + 0.6, 12), M({color: 0xffd21a, emissive: 0xffa000, emissiveIntensity: 0.4})); bar.rotation.z = Math.PI / 2; scene.add(bar);
+    const cab = [-1, 1].map(s => { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 6), new THREE.MeshBasicMaterial({color: 0x999999})); scene.add(c); return c; });
+    const bolts = []; for (let k = 0; k < 30; k++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1, 5), new THREE.MeshBasicMaterial({color: k % 3 ? 0xfff3a0 : 0xffffff, toneMapped: false})); b.visible = false; scene.add(b); bolts.push(b); }
+    const zapL = new THREE.PointLight(0xfff0a0, 0, 16, 1.6); scene.add(zapL);
+    // ---- effets ----
+    let sd = 1; const add = (t0, pos, o) => fx.add({t0, pos, n: 100, speed: 5, up: 0.8, colors: ['#ffffff', '#ffd21a'], glow: 1.4, life: 0.8, size: 0.14, gravity: 5, seed: sd++, shrink: true, ...o});
+    const brickC = i => ['#' + new THREE.Color(SHIRTS[i]).getHexString(), '#' + new THREE.Color(PANTS[i % 4]).getHexString(), '#ffd21a', '#ffffff'];
+    add(T.A, [S.lane(S.roles.A), 1.0, ZG - 0.4], {n: 230, speed: 8, up: 0.9, cone: 1.2, colors: brickC(S.roles.A), glow: 1.0, size: 0.3, life: 1.2, gravity: 12});
+    add(T.B, [S.lane(S.roles.B), 0.8, ZG - 0.5], {n: 90, cone: 1.0, colors: ['#ffffff', '#ff9a1a']}); add(T.C - 0.05, [S.lane(S.roles.C), 1.4, ZG - 0.4], {n: 160, colors: ['#c98a4a', '#8a5a28', '#ffffff'], size: 0.18, speed: 7});
+    add(T.Dp + 0.1, [S.lane(S.roles.D) - S.gloveSide * 0.9, 1.1, 2.2], {n: 110, colors: ['#ff3040', '#ffffff', '#ffd21a'], speed: 7, size: 0.18}); add(T.E, [S.lane(S.roles.E), 0.8, ZG - 0.3], {n: 150, colors: ['#ff3040', '#ffffff', '#ff9a1a'], speed: 7});
+    add(T.F + 0.05, [S.lane(S.roles.F), 0.3, S.slotZ(T.F)], {n: 80, colors: ['#ffc21a', '#ffffff']}); add(T.Gd + 2.0, [S.lane(S.roles.G), 0.8, ZG - 0.4], {n: 200, speed: 8, up: 0.9, colors: brickC(S.roles.G), glow: 1.0, size: 0.3, life: 1.2, gravity: 12});
+    const RB = ['#ff3355', '#ffcc00', '#33dd66', '#33aaff', '#aa66ff', '#ff66cc', '#ffffff'];
+    for (let k = 0; k < 8; k++) fx.add({t0: T.END - 0.3 + k * 0.12, pos: [-3 + 6 * (k % 4) / 3, 9, 1], n: 90, speed: 3.5, up: -0.2, colors: RB, glow: 1.1, life: 3, size: 0.1, gravity: 3, seed: 900 + k, drag: 2});
+    for (let k = 0; k < 60; k++) fx.add({t0: k * 0.5, pos: [-12 + (k * 3.7) % 24, 0.5, -9 + (k * 5.3) % 17], n: 3, speed: 1, up: 1.4, cone: 0.3, colors: ['#ff9a1a', '#ffffff'], glow: 2, life: 2.5, size: 0.08, gravity: -1.5, seed: 500 + k, shrink: true, drag: 0.3});
+    const setCyl = (m, a, b) => { const A = V3(...a), B = V3(...b); m.position.copy(A.clone().add(B).multiplyScalar(0.5)); m.scale.set(1, Math.max(0.01, A.distanceTo(B)), 1); m.quaternion.setFromUnitVectors(V3(0, 1, 0), B.clone().sub(A).normalize()); };
+    let rs = 11; const rr = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
+    return {update(ts, tv) {
+      bt.offset.y = -S.beltOff(ts) / (L / 18) * (18 / L) * 1.0; bt.offset.y = S.beltOff(ts) % 1;
+      roll.forEach(r => r.g.rotation.x = r.dir * ts * (ts > T.BELT ? 5 : 0.5)); glow.intensity = 28 + 6 * Math.sin(tv * 20);
+      { const b = S.barrelPos(ts); barrelG.visible = b.vis; barrelG.position.set(b.x, b.y, b.z); barrelG.rotation.x = b.rot; }
+      { const z = S.buttonZ(ts), on = ts > T.Eb - 0.1 && ts < S.tPress && z > -8; btnG.visible = on; btnG.position.set(S.lane(S.roles.E), 0.08, z); }
+      { const z = S.slotZ(ts), on = ts > 21.0 && ts < T.F + 1.2 && z > ZG + 0.3, k = ss((ts - 21.0) / 0.5); slot.visible = slotRim.visible = on; slot.position.set(S.lane(S.roles.F), 0.03, z); slotRim.position.set(S.lane(S.roles.F), 0.025, z); slot.scale.set(k, k, 1); slotRim.scale.set(k, k, 1); }
+      { const gx = S.gloveX(ts), D = S.roles.D; gloveG.visible = piston.visible = gx !== null; if (gx !== null) { const dir = -S.gloveSide; gloveG.position.set(gx, 1.05, 2.2); gloveG.rotation.y = dir > 0 ? 0 : Math.PI; const wall = S.gloveSide * (HALFW + 0.7); setCyl(piston, [wall, 1.05, 2.2], [gx - dir * 0.9 * 0 + dir * 0.9 * 0 + (dir > 0 ? 0.9 : -0.9) * 0, 1.05, 2.2]); piston.visible = true; piston.rotation.set(0, 0, 0); setCyl(piston, [wall, 1.05, 2.2], [gx, 1.05, 2.2]); } }
+      { const by = ts < T.DUEL ? 9 : mix(9, S.barY, ss((ts - T.DUEL) / 0.5)), vis = ts > T.DUEL - 0.4 && ts < T.Gd + 1.0; bar.visible = vis; cab.forEach(c => c.visible = vis); bar.position.set(0, by, S.barZ); cab.forEach((c, k) => setCyl(c, [(k ? 1 : -1) * 4.8, by, S.barZ], [(k ? 1 : -1) * 4.8, 18, S.barZ]));
+        const zap = ts > T.Gz && ts < T.Gd + 0.45; bolts.forEach(b => b.visible = false); zapL.intensity = 0;
+        if (zap) { const G = S.pose(S.roles.G, ts); zapL.intensity = 80 + 60 * Math.sin(tv * 70); zapL.position.set(G.x, 2.5, G.z + 1); let n = 0; for (let q = 0; q < 6; q++) { let p = V3(G.x + (rr() - 0.5) * 2.6, by + (rr() - 0.5) * 0.5, S.barZ); for (let s = 0; s < 5 && n < 30; s++) { const nx = V3(p.x + (rr() - 0.5) * 1.1, p.y - 0.5 - rr() * 0.4, p.z + (rr() - 0.5) * 0.9); const b = bolts[n++]; b.visible = true; setCyl(b, p.toArray(), nx.toArray()); p = nx; } } } }
+    }};
+  },
+  script({E, V, END, S, id1}) {
+    const T = S.T, r = S.roles;
+    E.say(V(T.BELT) + 0.05, 'Le tapis démarre ! Cours !'); E.ban(V(T.BELT) + 0.05, 1.3, 'TAPIS EN MARCHE !', 'chaos'); E.fx(V(T.BELT), 'camera_shake'); E.fx(V(T.BELT) + 0.2, 'whoosh');
+    E.say(V(T.A) - 0.3, `Le ${id1(r.A)} devient des briques !`); E.ban(V(T.A), 1.4, `${id1(r.A)} TRANSFORMÉ EN BRIQUES !`, 'out'); E.fx(V(T.A), 'shield_block');
+    E.say(V(T.B) - 0.6, `Moonwalk ! Le ${id1(r.B)} file vers la lune !`); E.ban(V(T.B), 1.4, `${id1(r.B)} FAIT LE MOONWALK !`, 'out'); E.fx(V(T.Bd), 'blip', {f: 500}); E.fx(V(T.Bd) + 0.4, 'blip', {f: 700});
+    E.say(V(T.C) - 0.1, `Le ${id1(r.C)} roule sur un tonneau !`); E.ban(V(T.C), 1.4, `${id1(r.C)} ROULE SUR TONNEAU !`, 'out'); E.fx(V(T.Cb), 'pop', {f: 150});
+    E.say(V(T.Dp) - 0.2, `Direct du gant ! Le ${id1(r.D)} vole !`); E.ban(V(T.D), 1.4, `${id1(r.D)} REÇOIT UN DIRECT !`, 'out'); E.fx(V(T.Dp), 'explosion_heavy');
+    E.say(V(T.Es) - 0.5, `Bouton turbo ! Le ${id1(r.E)} file !`); E.ban(V(T.E), 1.4, `${id1(r.E)} ACTIVE LE TURBO !`, 'out'); E.fx(V(T.Es), 'whoosh_intro');
+    E.say(V(T.F) - 0.5, `La fente ! Adieu le ${id1(r.F)} !`); E.ban(V(T.F), 1.4, `${id1(r.F)} : FENTE FATALE !`, 'out'); E.fx(V(S.tSlot), 'pop', {f: 130});
+    E.say(V(T.DUEL) + 0.1, 'Plus que deux !'); E.ban(V(T.DUEL), 1.8, `DUEL : ${id1(r.W)} CONTRE ${id1(r.G)} !`, 'duel'); E.fx(V(T.DUEL), 'heartbeat_slowmo', {until: V(T.Gz)});
+    for (let k = 0; k < 14; k++) E.fx(V(T.Gz) + k * 0.06, 'blip', {f: 2500 + 700 * (k % 3)}); E.fx(V(T.Gz), 'explosion_heavy');
+    E.say(V(T.Gd) - 0.2, 'Quel choc !'); E.ban(V(T.Gd), 1.3, `${id1(r.G)} ÉLECTRISÉ !`, 'out');
+    E.reactions.sort((a, b) => a.t - b.t);
+  },
+  shots({V, S, END, TOTAL, HOOK}) {
+    const T = S.T, r = S.roles, raw = [{t0: 0, t1: HOOK, cam: 'hook', phase: 'HOOK_WIDE'}, {t0: HOOK, t1: V(T.BELT) + 0.05, cam: 'champ', phase: 'HOOK_CHAMPION'}];
+    raw.push({t0: V(T.BELT) + 0.05, t1: V(T.Ad) + 0.4, cam: 'front', phase: 'BELT_START'}); raw.push({t0: V(T.Ad) + 0.4, t1: V(T.A) + 1.2, cam: 'grinder', i: r.A, phase: 'ELIM'});
+    raw.push({t0: V(T.Bd) - 0.6, t1: V(T.B) - 0.9, cam: 'side', i: r.B, phase: 'ELIM'}); raw.push({t0: V(T.B) - 0.9, t1: V(T.B) + 1.6, cam: 'grinder', i: r.B, phase: 'ELIM'});
+    raw.push({t0: V(T.Cb) - 0.2, t1: V(T.C) - 0.8, cam: 'side', i: r.C, phase: 'ELIM'}); raw.push({t0: V(T.C) - 0.8, t1: V(T.C) + 1.6, cam: 'grinder', i: r.C, phase: 'ELIM'});
+    raw.push({t0: V(T.Dp) - 1.2, t1: V(T.D) + 1.0, cam: 'glove', phase: 'ELIM'});
+    raw.push({t0: V(T.Eb) - 0.1, t1: V(T.Es) + 0.2, cam: 'side', i: r.E, phase: 'ELIM'}); raw.push({t0: V(T.Es) + 0.2, t1: V(T.E) + 1.2, cam: 'grinder', i: r.E, phase: 'ELIM'});
+    raw.push({t0: V(S.tSlot) - 1.6, t1: V(T.F) + 1.0, cam: 'slot', phase: 'ELIM'});
+    raw.push({t0: V(T.DUEL) - 0.1, t1: V(T.Gd) + 1.2, cam: 'bar', phase: 'DUEL_ORBIT'});
+    raw.push({t0: END - 1.2, t1: TOTAL, cam: 'win', phase: 'WIN'});
+    return raw;
+  },
+  cams(c) {
+    const {V3, ptOf, S} = c, T = S.T, r = S.roles; const cl = (a, lo, hi) => Math.max(lo, Math.min(hi, a));
+    return {
+      hook: v => { const k = smooth(v / 3); return {pos: V3(lerp(4, 0, k), lerp(8.5, 7.5, k), lerp(21, 18.5, k)), look: V3(0, 1.4, -4)}; },
+      champ: v => { const p = ptOf(c.CHAMP, c.ts); return {pos: V3(p.x * 0.5 + 2.4, 2.4, p.z + 7.2), look: V3(p.x, 1.4, p.z)}; },
+      wide: v => ({pos: V3(3 * Math.sin(v * 0.3), 7.5, 18), look: V3(0, 1.0, -3)}),
+      front: v => ({pos: V3(2.5 * Math.sin(v * 0.5), 2.4, 11.5), look: V3(0, 1.3, -1)}),
+      side: (v, s) => { const p = ptOf(s.i, c.ts); return {pos: V3(cl(p.x + 7, -9, 9), 2.4, p.z + 6.2), look: V3(p.x, 1.2, p.z - 1.0)}; },
+      grinder: (v, s) => { let p = ptOf(s.i, c.ts); if (p.y < -5) p = V3(S.lane(s.i), 1, ZG - 0.5); const pz = Math.max(p.z, ZG - 0.8); return {pos: V3(cl(p.x + 7.5, -9, 9), 2.8 + 0.25 * Math.max(0, p.y), cl(pz + 7.0, -1.0, 9)), look: V3(p.x * 0.9, Math.max(0.9, p.y * 0.8 + 0.5), Math.max(pz - 1.2, ZG - 1.4))}; },
+      glove: v => ({pos: V3(-S.gloveSide * 9.5, 2.0, 7.4), look: V3(-S.gloveSide * 0.5, 1.2, 2.2)}),
+      slot: v => ({pos: V3(4.5, 5.2, 8.2), look: V3(S.lane(r.F) * 0.8, 0.2, 1.6)}),
+      bar: v => { const a = -0.45 + 0.4 * (v - c.shot.t0); return {pos: V3(9.5 * Math.sin(a), 2.2, 9.5 * Math.cos(a)), look: V3(0, 2.4, 0.6)}; },
+      win: v => { const p = ptOf(c.W, c.ts); return {pos: V3(p.x * 0.4 + 1.6, 1.9, p.z + 6.4), look: V3(p.x, 1.4, p.z)}; }};
+  }});
+</script></body></html>
